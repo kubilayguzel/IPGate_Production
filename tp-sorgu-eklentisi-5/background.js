@@ -1,36 +1,47 @@
-console.log('[IPGate BG] Arka plan servisi aktif. Görev bekleniyor...');
+console.log('[IPGate BG] Güvenli Tek-IP Arka Plan Servisi aktif. Görev bekleniyor...');
+
+// Önceki denemelerden kalan herhangi bir proxy ayarı varsa tamamen temizle (Kendi IP'nize döner)
+if (chrome.proxy && chrome.proxy.settings) {
+    chrome.proxy.settings.clear({ scope: 'regular' }, () => {
+        console.log('[IPGate BG] ✅ Tüm proxy ayarları temizlendi. Doğrudan kendi internetiniz (DIRECT) aktif.');
+    });
+}
 
 chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => {
+    // Web sayfasından emir gelince TürkPatent sekmesine otomatik F5 atar ve yüklenmesini bekler
+    if (request.type === 'RELOAD_TPE_TAB') {
+        chrome.tabs.query({}, function(tabs) {
+            const targetTab = tabs.find(t => (t.url || "").includes("turkpatent.gov.tr"));
+            if (!targetTab) {
+                sendResponse({ success: false });
+                return;
+            }
+
+            const onUpdated = function(tabId, changeInfo) {
+                if (tabId === targetTab.id && changeInfo.status === 'complete') {
+                    chrome.tabs.onUpdated.removeListener(onUpdated);
+                    setTimeout(() => sendResponse({ success: true }), 1500);
+                }
+            };
+            chrome.tabs.onUpdated.addListener(onUpdated);
+            chrome.tabs.reload(targetTab.id);
+        });
+        return true;
+    }
+
     if (request.type === 'FETCH_TRADEMARK_API') {
         const appNo = request.data.applicationNo;
-        console.log(`[IPGate BG] 📩 Webten istek geldi: ${appNo}`);
+        console.log(`[IPGate BG] 📩 İstek işleniyor: ${appNo}`);
 
-        // Tüm sekmeleri getir (Kısıtlama yapmadan)
         chrome.tabs.query({}, function(tabs) {
-            console.log(`[IPGate BG] Chrome'da toplam ${tabs.length} sekme bulundu.`);
-            
-            let targetTab = null;
-
-            // Bütün sekmelerin URL'lerini tek tek kontrol et
-            for (let i = 0; i < tabs.length; i++) {
-                const tabUrl = tabs[i].url || ""; // Eğer izin yoksa burası boş gelir
-                
-                if (tabUrl.includes("turkpatent.gov.tr")) {
-                    targetTab = tabs[i];
-                    break;
-                }
-            }
+            let targetTab = tabs.find(t => (t.url || "").includes("turkpatent.gov.tr"));
 
             if (!targetTab) {
                 console.error('[IPGate BG] ❌ Açık bir TürkPatent sekmesi bulunamadı!');
-                console.warn('[IPGate BG] 💡 İPUCU: Ya "tabs" yetkisi eksik/güncellenmedi ya da sekme gizli modda açık.');
                 sendResponse(null);
                 return;
             }
 
-            console.log(`[IPGate BG] ✅ Sekme Bulundu! URL: ${targetTab.url}`);
-            
-            // Bulunan sekmeye veriyi çekmesi için emri gönder
             chrome.tabs.sendMessage(targetTab.id, {
                 type: 'FIRE_FETCH',
                 data: request.data
@@ -39,11 +50,10 @@ chrome.runtime.onMessageExternal.addListener((request, sender, sendResponse) => 
                     console.error('[IPGate BG] ❌ Content Script ile iletişim koptu:', chrome.runtime.lastError.message);
                     sendResponse(null);
                 } else {
-                    console.log(`[IPGate BG] 🎯 Yanıt Geldi:`, response);
                     sendResponse(response);
                 }
             });
         });
-        return true; 
+        return true;
     }
 });

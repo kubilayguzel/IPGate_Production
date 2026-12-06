@@ -5,10 +5,17 @@ window.addEventListener('message', async function(event) {
             if (typeof grecaptcha === 'undefined') {
                 throw new Error("Google reCAPTCHA yüklenemedi. Lütfen TPE sayfasını yenileyin.");
             }
+
+            // Google reCAPTCHA v3 için sayfa içi doğal etkileşim sinyali
+            window.dispatchEvent(new MouseEvent('mousemove', {
+                bubbles: true,
+                clientX: Math.floor(Math.random() * 600) + 100,
+                clientY: Math.floor(Math.random() * 400) + 100
+            }));
             
             grecaptcha.ready(async function() {
                 try {
-                    const token = await grecaptcha.execute('6LcsCTYhAAAAAJBX4xh-BMzLJfwxfhri7KJPAxn3', {action: 'submit'});
+                    const token = await grecaptcha.execute('6LelrR8uAAAAAB8dBvQQm3RGxGNBuXvgyT5PnhWJ', {action: 'submit'});
                     
                     const response = await fetch('https://www.turkpatent.gov.tr/api/research', {
                         method: 'POST',
@@ -18,7 +25,7 @@ window.addEventListener('message', async function(event) {
                         },
                         body: JSON.stringify({
                             type: 'trademark-file',
-                            params: { id: appNo },
+                            params: { applicationNo: appNo },
                             token: token
                         })
                     });

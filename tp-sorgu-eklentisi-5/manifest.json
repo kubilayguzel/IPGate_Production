@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "IPGate TPE Bot",
-  "version": "2.2",
-  "description": "TPE verilerini arka planda çeker.",
+  "version": "2.5",
+  "description": "TPE verilerini arka planda güvenli kendi IP hattınızdan çeker.",
   "permissions": [
     "scripting",
-    "tabs"
+    "tabs",
+    "proxy"
   ],
   "host_permissions": [
     "*://*.turkpatent.gov.tr/*"

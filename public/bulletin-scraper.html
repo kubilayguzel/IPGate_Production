@@ -19,586 +19,680 @@
 
     <div class="page-wrapper">
         <main class="main-container">
-            
             <div class="container-fluid mt-4">
-    <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <h1 class="h3 mb-0 text-gray-800"><i class="fas fa-spider mr-2 text-primary"></i>Bülten Scrape (API Botu)</h1>
-        <p class="text-muted">TürkPatent üzerinden e-Devlet şifresi GEREKTİRMEDEN otomatik veri kazıma merkezi.</p>
-    </div>
-
-    <div class="row">
-        <div class="col-xl-6 col-lg-6">
-            <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
-                <div class="card-header bg-white" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
-                    <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-file-pdf mr-2 text-danger"></i>1. Bülten PDF'ini Oku ve Kuyruğa At</h5>
+                <div class="d-sm-flex align-items-center justify-content-between mb-4">
+                    <h1 class="h3 mb-0 text-gray-800"><i class="fas fa-spider mr-2 text-primary"></i>Bülten Scrape (API Botu)</h1>
+                    <p class="text-muted">TürkPatent üzerinden e-Devlet şifresi GEREKTİRMEDEN otomatik veri kazıma merkezi.</p>
                 </div>
-                <div class="card-body p-4">
-                    <div class="custom-file mb-3">
-                        <input type="file" class="custom-file-input" id="bulletinPdfInput" accept="application/pdf">
-                        <label class="custom-file-label" for="bulletinPdfInput" data-browse="Seç">Bülten PDF Dosyasını Yükleyin</label>
-                    </div>
-                    <small class="form-text text-muted mb-4" id="pdfProcessStatus">Bekleniyor...</small>
 
-                    <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="font-weight-bold text-secondary small">Bülten No</label>
-                            <input type="text" class="form-control" id="extractedBulletinNo" placeholder="Örn: 2026/484">
-                        </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="font-weight-bold text-secondary small">Bülten Tarihi</label>
-                            <input type="text" class="form-control" id="extractedBulletinDate" placeholder="Örn: 12.01.2026">
-                        </div>
-                        <div class="col-md-12 mb-3">
-                            <label class="font-weight-bold text-secondary small">Eşsiz Başvuru Sayısı</label>
-                            <input type="text" class="form-control bg-light" id="extractedCount" readonly style="font-weight: 700; color: #1cc88a; font-size: 1.2rem;">
-                        </div>
-                    </div>
+                <div class="row">
+                    <div class="col-xl-6 col-lg-6">
+                        <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
+                            <div class="card-header bg-white" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
+                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-file-pdf mr-2 text-danger"></i>1. Bülten PDF'ini Oku ve Kuyruğa At</h5>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="custom-file mb-3">
+                                    <input type="file" class="custom-file-input" id="bulletinPdfInput" accept="application/pdf">
+                                    <label class="custom-file-label" for="bulletinPdfInput" data-browse="Seç">Bülten PDF Dosyasını Yükleyin</label>
+                                </div>
+                                <small class="form-text text-muted mb-4" id="pdfProcessStatus">Bekleniyor...</small>
 
-                    <hr>
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div id="saveResultFeedback" style="font-weight: 600; font-size: 0.9rem;"></div>
-                        <button class="btn btn-primary px-4 py-2" id="saveToQueueBtn" disabled style="border-radius: 8px; font-weight: 600;">
-                            <i class="fas fa-database mr-2"></i>Kuyruğa Kaydet
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
-                <div class="card-header bg-white" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
-                    <h5 class="m-0 font-weight-bold" style="color: #1e3c72;">
-                        <i class="fas fa-keyboard mr-2 text-warning"></i>Manuel Başvuru Ekle
-                    </h5>
-                </div>
-                <div class="card-body p-4">
-                    <div class="row">
-                        <div class="col-md-5 mb-3">
-                            <label class="font-weight-bold text-secondary small">Hedef Bülten No</label>
-                            <input type="text" class="form-control" id="manualBulletinNo" placeholder="Örn: 488">
-                        </div>
-                        <div class="col-md-7 mb-3">
-                            <label class="font-weight-bold text-secondary small">Başvuru No</label>
-                            <div class="input-group">
-                                <input type="text" class="form-control" id="manualAppNoInput" placeholder="Örn: 2024/12345">
-                                <div class="input-group-append">
-                                    <button id="addManualAppNoBtn" class="btn btn-success font-weight-bold" type="button">
-                                        <i class="fas fa-plus mr-1"></i>Kuyruğa At
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="font-weight-bold text-secondary small">Bülten No</label>
+                                        <input type="text" class="form-control" id="extractedBulletinNo" placeholder="Örn: 2026/484">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="font-weight-bold text-secondary small">Bülten Tarihi</label>
+                                        <input type="text" class="form-control" id="extractedBulletinDate" placeholder="Örn: 12.01.2026">
+                                    </div>
+                                    <div class="col-md-12 mb-3">
+                                        <label class="font-weight-bold text-secondary small">Eşsiz Başvuru Sayısı</label>
+                                        <input type="text" class="form-control bg-light" id="extractedCount" readonly style="font-weight: 700; color: #1cc88a; font-size: 1.2rem;">
+                                    </div>
+                                </div>
+
+                                <hr>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div id="saveResultFeedback" style="font-weight: 600; font-size: 0.9rem;"></div>
+                                    <button class="btn btn-primary px-4 py-2" id="saveToQueueBtn" disabled style="border-radius: 8px; font-weight: 600;">
+                                        <i class="fas fa-database mr-2"></i>Kuyruğa Kaydet
                                     </button>
                                 </div>
                             </div>
                         </div>
+
+                        <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
+                            <div class="card-header bg-white" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
+                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;">
+                                    <i class="fas fa-keyboard mr-2 text-warning"></i>Manuel Başvuru Ekle
+                                </h5>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row">
+                                    <div class="col-md-5 mb-3">
+                                        <label class="font-weight-bold text-secondary small">Hedef Bülten No</label>
+                                        <input type="text" class="form-control" id="manualBulletinNo" placeholder="Örn: 488">
+                                    </div>
+                                    <div class="col-md-7 mb-3">
+                                        <label class="font-weight-bold text-secondary small">Başvuru No</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control" id="manualAppNoInput" placeholder="Örn: 2024/12345">
+                                            <div class="input-group-append">
+                                                <button id="addManualAppNoBtn" class="btn btn-success font-weight-bold" type="button">
+                                                    <i class="fas fa-plus mr-1"></i>Kuyruğa At
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <small class="text-muted">
+                                    <i class="fas fa-info-circle"></i> Girdiğiniz numara doğrudan <b>bulletin_fetch_queue</b> tablosuna eklenir. Botu başlattığınızda TPE'den kazınır.
+                                </small>
+                            </div>
+                        </div>
                     </div>
-                    <small class="text-muted">
-                        <i class="fas fa-info-circle"></i> Girdiğiniz numara doğrudan <b>bulletin_fetch_queue</b> tablosuna eklenir. Botu başlattığınızda TPE'den kazınır.
-                    </small>
+
+                    <div class="col-xl-6 col-lg-6">
+                        <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
+                            <div class="card-header bg-white d-flex justify-content-between align-items-center" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
+                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-rocket mr-2 text-info"></i>2. Çoklu-Motor Kontrol Merkezi</h5>
+                                <div>
+                                    <span class="badge badge-warning px-3 py-2 mr-1" id="qPending" style="font-size: 0.9rem;">Bekleyen: 0</span>
+                                    <span class="badge badge-success px-3 py-2 mr-1" id="qCompleted" style="font-size: 0.9rem;">Biten: 0</span>
+                                    <span class="badge badge-danger px-3 py-2 shadow-sm" id="qError" style="font-size: 0.9rem; cursor: pointer; transition: 0.2s;" title="Hata detaylarını görmek için tıklayın">Hatalı: 0 <i class="fas fa-search ms-1"></i></span>
+                                </div>
+                            </div>
+                            <div class="card-body p-4 text-center">
+                                
+                                <div id="sessionAlert" class="alert alert-danger text-left" style="display: none; border-radius: 10px; border-width: 2px;">
+                                    <h5 class="alert-heading font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i>reCAPTCHA Doğrulaması Gerekiyor!</h5>
+                                    <p class="mb-1">TürkPatent sekmesinin oturum puanı düştü.</p>
+                                    <hr class="my-2">
+                                    <p class="mb-0 small"><strong>Ne Yapmalıyım?</strong> Ayrı pencerede açık olan TürkPatent Araştırma sekmesine gidin, <b>elle F5</b> yapıp rastgele 1 marka aratın ve aşağıdaki <b>Devam Et</b> butonuna basın.</p>
+                                </div>
+
+                                <div class="mb-4 mt-3">
+                                    <h4 class="font-weight-bold text-secondary" id="currentActionText">Sistem Hazır. Görev Bekleniyor...</h4>
+                                    <p class="text-muted" id="currentAppNoText" style="font-size: 1.1rem;">-</p>                     
+                                </div>
+
+                                <div class="progress mb-4" style="height: 25px; border-radius: 12px;">
+                                    <div id="queueProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 0%; font-size: 14px; font-weight: bold;">%0</div>
+                                </div>
+
+                                <button id="startBotBtn" class="btn btn-success px-5 py-3 font-weight-bold shadow-sm w-100" style="border-radius: 10px; font-size: 1.1rem;">
+                                    <i class="fas fa-play mr-2"></i>5x Kesintisiz Paketi Başlat
+                                </button>
+                                <button id="stopBotBtn" class="btn btn-danger px-5 py-3 font-weight-bold shadow-sm w-100" style="display: none; border-radius: 10px; font-size: 1.1rem;">
+                                    <i class="fas fa-stop mr-2"></i>Durdur
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
-        </div>
+        </main>
+    </div>
 
-        <div class="col-xl-6 col-lg-6">
-            <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
-                <div class="card-header bg-white d-flex justify-content-between align-items-center" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
-                    <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-rocket mr-2 text-info"></i>2. Çoklu-Motor Kontrol Merkezi</h5>
-                    <div>
-                        <span class="badge badge-warning px-3 py-2 mr-1" id="qPending" style="font-size: 0.9rem;">Bekleyen: 0</span>
-                        <span class="badge badge-success px-3 py-2 mr-1" id="qCompleted" style="font-size: 0.9rem;">Biten: 0</span>
-                        <span class="badge badge-danger px-3 py-2 shadow-sm" id="qError" style="font-size: 0.9rem; cursor: pointer; transition: 0.2s;" title="Hata detaylarını görmek için tıklayın">Hatalı: 0 <i class="fas fa-search ms-1"></i></span>
-                    </div>
-                </div>
-                <div class="card-body p-4 text-center">
-                    
-                    <div id="sessionAlert" class="alert alert-danger text-left" style="display: none; border-radius: 10px; border-width: 2px;">
-                        <h5 class="alert-heading font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i>Google Bizi Fark Etti!</h5>
-                        <p class="mb-1">Bot olduğumuz anlaşıldı ve reCAPTCHA devreye girdi. Hız sınırına takıldık.</p>
-                        <hr class="my-2">
-                        <p class="mb-0 small"><strong>Ne Yapmalıyım?</strong> Açık olan TürkPatent Araştırma sekmesine gidin, F5 ile sayfayı yenileyin ve aşağıdaki <b>Devam Et</b> butonuna basın.</p>
-                    </div>
+    <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
+    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
 
-                    <div class="mb-4 mt-3">
-                        <h4 class="font-weight-bold text-secondary" id="currentActionText">Sistem Hazır. Görev Bekleniyor...</h4>
-                        <p class="text-muted" id="currentAppNoText" style="font-size: 1.1rem;">-</p>                     
-                   </div>
+    <script type="module">
+        import { supabase } from './supabase-config.js';
+        import { loadSharedLayout } from './js/layout-loader.js';
 
-                    <div class="progress mb-4" style="height: 25px; border-radius: 12px;">
-                        <div id="queueProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 0%; font-size: 14px; font-weight: bold;">%0</div>
-                    </div>
+        // KENDİ EKLENTİ ID'LERİNİZ
+        const EXTENSION_IDS = [
+            "kdiejfokbbkhblndnfocffijcikdbgmn", // 1. Bilgisayar / Eklenti
+            "mclljcgiblhmhlanibkmepjohgoocadn"  // 2. Bilgisayar / Eklenti
+        ];
+        let ACTIVE_EXTENSION_ID = null;
 
-                    <button id="startBotBtn" class="btn btn-success px-5 py-3 font-weight-bold shadow-sm w-100" style="border-radius: 10px; font-size: 1.1rem;">
-                        <i class="fas fa-play mr-2"></i>5x Hızında Robotu Başlat
-                    </button>
-                    <button id="stopBotBtn" class="btn btn-danger px-5 py-3 font-weight-bold shadow-sm w-100" style="display: none; border-radius: 10px; font-size: 1.1rem;">
-                        <i class="fas fa-stop mr-2"></i>Durdur
-                    </button>
-                </div>
-</div> </main> </div> <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
-<script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
-
-<script type="module">
-    import { supabase } from './supabase-config.js';
-    import { loadSharedLayout } from './js/layout-loader.js'; // 🔥 YENİ EKLENDİ
-
-    // 🔥 DİKKAT: BURAYA KENDİ EKLENTİ ID'LERİNİZİ DİZİ OLARAK YAZIN!
-    const EXTENSION_IDS = [
-        "kdiejfokbbkhblndnfocffijcikdbgmn", // 1. Bilgisayar / Eklenti
-        "mclljcgiblhmhlanibkmepjohgoocadn"  // 2. Bilgisayar / Eklenti
-    ];
-    let ACTIVE_EXTENSION_ID = null;
-
-    // 🔥 Hangi bilgisayarda hangi eklentinin kurulu olduğunu otomatik bulan fonksiyon
-    function sendMessageToExtension(message, callback) {
-        // Eğer aktif eklenti daha önce bulunduysa direkt onu kullan
-        if (ACTIVE_EXTENSION_ID) {
-            chrome.runtime.sendMessage(ACTIVE_EXTENSION_ID, message, (response) => {
-                if (chrome.runtime.lastError) {
-                    ACTIVE_EXTENSION_ID = null; // Eklenti silinmiş veya kapanmışsa sıfırla
-                    sendMessageToExtension(message, callback); 
-                } else {
-                    callback(response);
-                }
-            });
-            return;
-        }
-
-        // Aktif eklenti bilinmiyorsa sırayla listedekileri yokla
-        let index = 0;
-        function tryNext() {
-            if (index >= EXTENSION_IDS.length) {
-                callback(null); // Hiçbir eklenti kurulu değilse boş dön
-                return;
-            }
-            const currentId = EXTENSION_IDS[index];
-            chrome.runtime.sendMessage(currentId, message, (response) => {
-                if (chrome.runtime.lastError) {
-                    index++; // Bu ID'de eklenti yok, diğerine geç
-                    tryNext();
-                } else {
-                    ACTIVE_EXTENSION_ID = currentId; // Çalışan eklentiyi bulduk, hafızaya al!
-                    callback(response);
-                }
-            });
-        }
-        tryNext();
-    }
-
-    // Sayfa yüklendiğinde menüyü getir!
-    document.addEventListener('DOMContentLoaded', async () => {
-        await loadSharedLayout({ activeMenuLink: 'bulletin-scraper.html' });
-        updateQueueStats(); // Zaten altta olan updateQueueStats fonksiyonunu da buraya taşıdık
-    });
-
-    function base64ToBlob(base64, contentType='image/jpeg') {
-        const byteCharacters = atob(base64);
-        const byteArrays = [];
-        for (let offset = 0; offset < byteCharacters.length; offset += 512) {
-            const slice = byteCharacters.slice(offset, offset + 512);
-            const byteNumbers = new Array(slice.length);
-            for (let i = 0; i < slice.length; i++) { byteNumbers[i] = slice.charCodeAt(i); }
-            byteArrays.push(new Uint8Array(byteNumbers));
-        }
-        return new Blob(byteArrays, {type: contentType});
-    }
-
-    let parsedApplicationNumbers = new Set();
-
-    document.getElementById('bulletinPdfInput').addEventListener('change', async function(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        parsedApplicationNumbers.clear();
-        document.getElementById('saveToQueueBtn').disabled = true;
-        const statusText = document.getElementById('pdfProcessStatus');
-        statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-primary"></i> PDF Okunuyor...';
-        statusText.className = "form-text mt-2 text-primary font-weight-bold";
-
-        try {
-            const arrayBuffer = await file.arrayBuffer();
-            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-            let fullText = "";
-
-            for (let i = 1; i <= pdf.numPages; i++) {
-                const page = await pdf.getPage(i);
-                const textContent = await page.getTextContent();
-                fullText += textContent.items.map(item => item.str).join(" ") + " ";
-            }
-
-            const appNoRegex = /\b(20\d{2}\/\d{5,6})\b/g;
-            let match;
-            while ((match = appNoRegex.exec(fullText)) !== null) {
-                parsedApplicationNumbers.add(match[1]);
-            }
-
-            const bulletinNoMatch = fullText.match(/(20\d{2}\/\d{1,4})\s+Resmi Marka B[uü]lteni/i);
-            const bulletinNo = bulletinNoMatch ? bulletinNoMatch[1] : "";
-            const dateMatch = fullText.match(/Yay[ıi]n Tarihi:\s*(\d{2}\.\d{2}\.\d{4})/i);
-            const bulletinDate = dateMatch ? dateMatch[1] : "";
-
-            if (bulletinNo) parsedApplicationNumbers.delete(bulletinNo);
-
-            document.getElementById('extractedBulletinNo').value = bulletinNo;
-            document.getElementById('extractedBulletinDate').value = bulletinDate;
-            document.getElementById('extractedCount').value = parsedApplicationNumbers.size + " Adet";
-
-            statusText.innerHTML = `<i class="fas fa-check-circle text-success"></i> PDF başarıyla işlendi!`;
-            statusText.className = "form-text mt-2 text-success font-weight-bold";
-            if (parsedApplicationNumbers.size > 0) document.getElementById('saveToQueueBtn').disabled = false;
-
-        } catch (error) {
-            statusText.innerHTML = '<i class="fas fa-exclamation-triangle text-danger"></i> PDF okuma hatası!';
-            statusText.className = "form-text mt-2 text-danger font-weight-bold";
-        }
-    });
-
-    document.getElementById('saveToQueueBtn').addEventListener('click', async function() {
-        const bulletinNo = document.getElementById('extractedBulletinNo').value.trim();
-        const bulletinDate = document.getElementById('extractedBulletinDate').value.trim();
-        const btn = this;
-        const feedbackInfo = document.getElementById('saveResultFeedback');
-
-        if (!bulletinNo) { alert("Bülten no eksik!"); return; }
-
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Kaydediliyor...';
-        feedbackInfo.innerHTML = '<span class="text-primary">Sistem hazırlanıyor...</span>';
-
-        try {
-            let bDateIso = null;
-            if (bulletinDate) {
-                const parts = bulletinDate.split('.');
-                if (parts.length === 3) bDateIso = `${parts[2]}-${parts[1]}-${parts[0]}`;
-            }
-            await supabase.from('trademark_bulletins').upsert({
-                id: bulletinNo.replace('/', ''),
-                bulletin_no: bulletinNo,
-                bulletin_date: bDateIso,
-                type: 'marka'
-            });
-
-            const appNumbersArray = Array.from(parsedApplicationNumbers);
-            const existingSet = new Set();
-            const selectChunkSize = 500;
-            
-            for (let i = 0; i < appNumbersArray.length; i += selectChunkSize) {
-                const chunk = appNumbersArray.slice(i, i + selectChunkSize);
-                const { data: chunkRecords, error: fetchError } = await supabase
-                    .from('bulletin_fetch_queue')
-                    .select('application_number')
-                    .eq('bulletin_no', bulletinNo)
-                    .in('application_number', chunk);
-                if (fetchError) throw fetchError;
-                chunkRecords.forEach(r => existingSet.add(r.application_number));
-            }
-            
-            const newRecordsToInsert = appNumbersArray
-                .filter(appNo => !existingSet.has(appNo))
-                .map(appNo => ({
-                    application_number: appNo,
-                    bulletin_no: bulletinNo,
-                    status: 'pending'
-                }));
-
-            const duplicateCount = existingSet.size; // Atlanan (mükerrer) kayıt sayısı
-
-            if (newRecordsToInsert.length === 0) {
-                feedbackInfo.innerHTML = `<span class="text-warning"><i class="fas fa-exclamation-triangle"></i> Tüm kayıtlar (${duplicateCount} adet) zaten bu bülten için kuyrukta mevcut! Yeni kayıt eklenmedi.</span>`;
-                btn.innerHTML = 'Kuyruğa Kaydet';
-                return;
-            }
-
-            feedbackInfo.innerHTML = `<span class="text-info">${newRecordsToInsert.length} yeni kayıt yazılıyor...</span>`;
-            const chunkSize = 1000;
-            
-            // 🔥 Hem çakışmaları tamamen önlemek hem de güvenli kayıt için upsert kullanıyoruz
-            for (let i = 0; i < newRecordsToInsert.length; i += chunkSize) {
-                const chunk = newRecordsToInsert.slice(i, i + chunkSize);
-                const { error: insertError } = await supabase.from('bulletin_fetch_queue').upsert(chunk, { 
-                    onConflict: 'application_number, bulletin_no', 
-                    ignoreDuplicates: true 
+        function sendMessageToExtension(message, callback) {
+            if (ACTIVE_EXTENSION_ID) {
+                chrome.runtime.sendMessage(ACTIVE_EXTENSION_ID, message, (response) => {
+                    if (chrome.runtime.lastError) {
+                        ACTIVE_EXTENSION_ID = null;
+                        sendMessageToExtension(message, callback); 
+                    } else {
+                        callback(response);
+                    }
                 });
-                if (insertError) throw insertError;
+                return;
             }
 
-            // 🔥 Senin İstediğin O Detaylı Bilgi Ekranı!
-            let successMessage = `<i class="fas fa-check-circle"></i> ${newRecordsToInsert.length} başvuru başarıyla kuyruğa eklendi.`;
-            if (duplicateCount > 0) {
-                successMessage += ` <br><small class="text-secondary"><i class="fas fa-info-circle"></i> <b>${duplicateCount} adet</b> kayıt (aynı başvuru & bülten eşleşmesi) mükerrer olduğu için atlandı.</small>`;
+            let index = 0;
+            function tryNext() {
+                if (index >= EXTENSION_IDS.length) {
+                    callback(null);
+                    return;
+                }
+                const currentId = EXTENSION_IDS[index];
+                chrome.runtime.sendMessage(currentId, message, (response) => {
+                    if (chrome.runtime.lastError) {
+                        index++;
+                        tryNext();
+                    } else {
+                        ACTIVE_EXTENSION_ID = currentId;
+                        callback(response);
+                    }
+                });
             }
-            
-            feedbackInfo.innerHTML = `<span class="text-success">${successMessage}</span>`;
-            btn.innerHTML = '<i class="fas fa-check"></i> Bitti';
+            tryNext();
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadSharedLayout({ activeMenuLink: 'bulletin-scraper.html' });
+            updateQueueStats();
+        });
+
+        function base64ToBlob(base64, contentType = 'image/jpeg') {
+            const byteCharacters = atob(base64);
+            const byteArrays = [];
+            for (let offset = 0; offset < byteCharacters.length; offset += 512) {
+                const slice = byteCharacters.slice(offset, offset + 512);
+                const byteNumbers = new Array(slice.length);
+                for (let i = 0; i < slice.length; i++) { byteNumbers[i] = slice.charCodeAt(i); }
+                byteArrays.push(new Uint8Array(byteNumbers));
+            }
+            return new Blob(byteArrays, { type: contentType });
+        }
+
+        // --- BÖLÜM 1: PDF OKUMA VE KUYRUĞA ATMA ---
+        let parsedApplicationNumbers = new Set();
+
+        document.getElementById('bulletinPdfInput').addEventListener('change', async function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
             parsedApplicationNumbers.clear();
-            updateQueueStats(); 
+            document.getElementById('saveToQueueBtn').disabled = true;
+            const statusText = document.getElementById('pdfProcessStatus');
+            statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-primary"></i> PDF Okunuyor...';
+            statusText.className = "form-text mt-2 text-primary font-weight-bold";
 
-        } catch (error) {
-            feedbackInfo.innerHTML = `<span class="text-danger">Hata: ${error.message}</span>`;
-            btn.disabled = false;
-            btn.innerHTML = 'Tekrar Dene';
-        }
-    });
-
-    // --- BÖLÜM 2: YASAL HACKER - PARALEL MULTITHREAD KONTROL MEKANİZMASI ---
-    let botIsRunning = false;
-    
-    // 🔥 YENİ: Oturum bazlı hesaplama değişkenleri
-    let sessionTotalTasks = 0; 
-    let sessionCompletedTasks = 0;
-    
-    // Aynı anda TPE'ye vuracak namlu sayısı (Şu an 5. Güvenli limittir.)
-    const CONCURRENCY_LIMIT = 5; 
-    let activeRequests = 0;
-    let isFetchingQueue = false;
-
-    async function updateQueueStats() {
-        const { count: pendingCount } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'pending');
-        const { count: errorCount } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'error');
-
-        // Güvenli DOM Güncellemesi
-        const elPending = document.getElementById('qPending');
-        const elCompleted = document.getElementById('qCompleted');
-        const elError = document.getElementById('qError');
-
-        if(elPending) elPending.innerText = `Bekleyen: ${pendingCount || 0}`;
-        if(elCompleted) elCompleted.innerText = `Oturumda Biten: ${sessionCompletedTasks}`; // Sadece bu oturumu gösterir
-        if(elError) elError.innerText = `Hatalı: ${errorCount || 0}`;
-
-        // 🔥 YENİ YÜZDE HESAPLAMA MANTIĞI
-        const elProgress = document.getElementById('queueProgressBar');
-        if (elProgress) {
-            if (sessionTotalTasks > 0) {
-                let percent = Math.round((sessionCompletedTasks / sessionTotalTasks) * 100);
-                if (percent > 100) percent = 100;
-                
-                elProgress.style.width = `${percent}%`;
-                elProgress.innerText = `%${percent}`;
-                
-                if(percent === 100) {
-                    elProgress.classList.remove('bg-primary');
-                    elProgress.classList.add('bg-success');
-                } else {
-                    elProgress.classList.remove('bg-success');
-                    elProgress.classList.add('bg-primary');
-                }
-            } else {
-                elProgress.style.width = `0%`;
-                elProgress.innerText = `%0`;
-            }
-        }
-    }
-
-    // 🔥 YENİ: Hatalı Kayıtları İnceleme ve Tekrar Kuyruğa Alma (Retry) Mekanizması
-    const elErrorBadge = document.getElementById('qError');
-    if (elErrorBadge) {
-        elErrorBadge.addEventListener('click', async () => {
-            const { data: errorItems, error } = await supabase
-                .from('bulletin_fetch_queue')
-                .select('application_number, error_message')
-                .eq('status', 'error')
-                .limit(100);
-                
-            if (error || !errorItems || errorItems.length === 0) {
-                Swal.fire('Bilgi', 'Şu an gösterilecek bir hata kaydı bulunmuyor.', 'info');
-                return;
-            }
-
-            let tableHtml = `<table class="table table-sm table-hover text-left" style="font-size: 0.9rem;">
-                <thead class="bg-light"><tr><th>Başvuru No</th><th>Hata Sebebi / Log</th></tr></thead>
-                <tbody>`;
-            errorItems.forEach(item => {
-                tableHtml += `<tr>
-                    <td class="font-weight-bold text-dark">${item.application_number}</td>
-                    <td class="text-danger">${item.error_message || 'Bilinmeyen Hata'}</td>
-                </tr>`;
-            });
-            tableHtml += `</tbody></table>`;
-
-            Swal.fire({
-                title: 'Hata Veren Kayıtlar',
-                html: `<div style="max-height: 350px; overflow-y: auto; border: 1px solid #eee; border-radius: 5px;">${tableHtml}</div>`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#1cc88a',
-                confirmButtonText: '<i class="fas fa-redo mr-1"></i> Hepsini Tekrar Kuyruğa Al',
-                cancelButtonText: 'Kapat',
-                width: '700px'
-            }).then(async (result) => {
-                if (result.isConfirmed) {
-                    Swal.fire({title: 'İşleniyor...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
-                    // Hatalı olan tüm kayıtların statüsünü temizleyip tekrar pending (bekleyen) yapıyoruz
-                    await supabase.from('bulletin_fetch_queue').update({ status: 'pending', error_message: null }).eq('status', 'error');
-                    Swal.fire('Başarılı!', 'Hatalı kayıtlar tekrar kuyruğa alındı. Botu tekrar başlatabilirsiniz.', 'success');
-                    updateQueueStats();
-                }
-            });
-        });
-    }    
-    
-    // 🔥 MANUEL BAŞVURU EKLEME (KUYRUĞA YAZMA) İŞLEMİ BURAYA EKLENDİ 🔥
-    const addManualBtn = document.getElementById('addManualAppNoBtn');
-    if (addManualBtn) {
-        addManualBtn.addEventListener('click', async () => {
-            const bulletinNo = document.getElementById('manualBulletinNo').value.trim();
-            const appNo = document.getElementById('manualAppNoInput').value.trim();
-            
-            if (!bulletinNo || !appNo) {
-                alert('Lütfen hem bülten numarasını hem de başvuru numarasını giriniz!');
-                return;
-            }
-            
-            const originalHtml = addManualBtn.innerHTML;
-            addManualBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Bekleyin...';
-            addManualBtn.disabled = true;
-            
             try {
-                // 1. Önce bülten tablosunda o bülten var mı diye 'upsert' yapıyoruz
-                const bultenId = bulletinNo.replace('/', '');
-                await supabase.from('trademark_bulletins').upsert({
-                    id: bultenId,
-                    bulletin_no: bulletinNo,
-                    type: 'marka'
-                }, { onConflict: 'id', ignoreDuplicates: true });
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                let fullText = "";
 
-                // 2. Başvuruyu Bot Kuyruğuna (bulletin_fetch_queue) atıyoruz
-                const { error: queueError } = await supabase.from('bulletin_fetch_queue').upsert({
-                    application_number: appNo,
-                    bulletin_no: bulletinNo,
-                    status: 'pending' 
-                }, { onConflict: 'application_number, bulletin_no', ignoreDuplicates: true });
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    fullText += textContent.items.map(item => item.str).join(" ") + " ";
+                }
 
-                if (queueError) throw queueError;
-                
-                alert(`${appNo} numaralı başvuru ${bulletinNo} bülten kuyruğuna eklendi!`);
-                document.getElementById('manualAppNoInput').value = ''; 
-                
-                // İstatistikleri güncelle
-                updateQueueStats();
+                const appNoRegex = /\b(20\d{2}\/\d{5,6})\b/g;
+                let match;
+                while ((match = appNoRegex.exec(fullText)) !== null) {
+                    parsedApplicationNumbers.add(match[1]);
+                }
 
-            } catch (err) {
-                console.error("Kuyruğa ekleme hatası:", err);
-                alert("Veritabanı hatası oluştu: " + err.message);
-            } finally {
-                addManualBtn.innerHTML = originalHtml;
-                addManualBtn.disabled = false;
+                const bulletinNoMatch = fullText.match(/(20\d{2}\/\d{1,4})\s+Resmi Marka B[uü]lteni/i);
+                const bulletinNo = bulletinNoMatch ? bulletinNoMatch[1] : "";
+                const dateMatch = fullText.match(/Yay[ıi]n Tarihi:\s*(\d{2}\.\d{2}\.\d{4})/i);
+                const bulletinDate = dateMatch ? dateMatch[1] : "";
+
+                if (bulletinNo) parsedApplicationNumbers.delete(bulletinNo);
+
+                document.getElementById('extractedBulletinNo').value = bulletinNo;
+                document.getElementById('extractedBulletinDate').value = bulletinDate;
+                document.getElementById('extractedCount').value = parsedApplicationNumbers.size + " Adet";
+
+                statusText.innerHTML = `<i class="fas fa-check-circle text-success"></i> PDF başarıyla işlendi!`;
+                statusText.className = "form-text mt-2 text-success font-weight-bold";
+                if (parsedApplicationNumbers.size > 0) document.getElementById('saveToQueueBtn').disabled = false;
+
+            } catch (error) {
+                statusText.innerHTML = '<i class="fas fa-exclamation-triangle text-danger"></i> PDF okuma hatası!';
+                statusText.className = "form-text mt-2 text-danger font-weight-bold";
             }
         });
-    }
 
-    document.getElementById('startBotBtn').addEventListener('click', async () => {
-        if (!EXTENSION_IDS || EXTENSION_IDS.length === 0) {
-            alert("Lütfen koddaki EXTENSION_IDS dizisine eklenti kimliklerinizi yazın!");
-            return;
-        }
+        document.getElementById('saveToQueueBtn').addEventListener('click', async function() {
+            const bulletinNo = document.getElementById('extractedBulletinNo').value.trim();
+            const bulletinDate = document.getElementById('extractedBulletinDate').value.trim();
+            const btn = this;
+            const feedbackInfo = document.getElementById('saveResultFeedback');
 
-        // 🔥 KRİTİK DEĞİŞİKLİK: Bot başlatılırken, o anki "pending" sayısını hedef olarak belirliyoruz
-        const { count: currentPending } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'pending');
-        
-        if (!currentPending || currentPending === 0) {
-            alert("Kuyrukta bekleyen işlem yok!");
-            return;
-        }
+            if (!bulletinNo) { alert("Bülten no eksik!"); return; }
 
-        sessionTotalTasks = currentPending; // O anki bekleyenleri toplam hedefimiz yap
-        sessionCompletedTasks = 0; // Oturum sıfırdan başlıyor
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Kaydediliyor...';
+            feedbackInfo.innerHTML = '<span class="text-primary">Sistem hazırlanıyor...</span>';
 
-        botIsRunning = true;
-        document.getElementById('startBotBtn').style.display = 'none';
-        document.getElementById('stopBotBtn').style.display = 'block';
-        document.getElementById('sessionAlert').style.display = 'none';
-        document.getElementById('currentActionText').innerText = `${CONCURRENCY_LIMIT}x Hız Devrede, Veriler Çekiliyor...`;
-        document.getElementById('currentActionText').className = "font-weight-bold text-success";
-        
-        await updateQueueStats();
-        processNextItem(); // Ateşlemeyi başlat
-    });
-
-    document.getElementById('stopBotBtn').addEventListener('click', () => {
-        botIsRunning = false;
-        document.getElementById('stopBotBtn').style.display = 'none';
-        document.getElementById('startBotBtn').style.display = 'block';
-        document.getElementById('startBotBtn').innerHTML = '<i class="fas fa-play mr-2"></i>Devam Et';
-        document.getElementById('currentActionText').innerText = "Robot Durduruldu.";
-        document.getElementById('currentActionText').className = "font-weight-bold text-danger";
-    });
-
-    async function processNextItem() {
-        if (!botIsRunning) return;
-        
-        // Eğer tüm namlular doluysa bekle
-        if (activeRequests >= CONCURRENCY_LIMIT) return;
-        
-        // Veritabanından mükerrer çekim yapmamak için kilit (Lock)
-        if (isFetchingQueue) return; 
-        isFetchingQueue = true;
-
-        try {
-            // Boşta olan namlu sayısı kadar sıradaki hedefi getir
-            const slotsAvailable = CONCURRENCY_LIMIT - activeRequests;
-            const { data: queueItems, error: fetchError } = await supabase
-                .from('bulletin_fetch_queue')
-                .select('*')
-                .eq('status', 'pending')
-                .order('created_at', { ascending: true })
-                .limit(slotsAvailable);
-
-            isFetchingQueue = false; // Kilidi aç
-
-            if (fetchError) throw fetchError;
-
-            if (!queueItems || queueItems.length === 0) {
-                if (activeRequests === 0) {
-                    botIsRunning = false;
-                    document.getElementById('currentActionText').innerText = "Kuyruk Tamamen Bitti! 🎉";
-                    document.getElementById('stopBotBtn').style.display = 'none';
-                    document.getElementById('startBotBtn').style.display = 'block';
+            try {
+                let bDateIso = null;
+                if (bulletinDate) {
+                    const parts = bulletinDate.split('.');
+                    if (parts.length === 3) bDateIso = `${parts[2]}-${parts[1]}-${parts[0]}`;
                 }
-                return;
-            }
+                await supabase.from('trademark_bulletins').upsert({
+                    id: bulletinNo.replace('/', ''),
+                    bulletin_no: bulletinNo,
+                    bulletin_date: bDateIso,
+                    type: 'marka'
+                });
 
-            // Çakışmayı önlemek için alınanları hemen 'processing' yap
-            const idsToProcess = queueItems.map(q => q.id);
-            await supabase.from('bulletin_fetch_queue').update({ status: 'processing' }).in('id', idsToProcess);
-
-            // Gelen her bir hedef için PARALEL olarak ateşle
-            queueItems.forEach(async (currentTask, index) => {
-                activeRequests++;
+                const appNumbersArray = Array.from(parsedApplicationNumbers);
+                const existingSet = new Set();
+                const selectChunkSize = 500;
                 
-                // Google yapay zekasını şüphelendirmemek için mermileri gecikmeli (staggered) ateşle
-                await new Promise(resolve => setTimeout(resolve, index * 600));
-                if (!botIsRunning) { activeRequests--; return; }
+                for (let i = 0; i < appNumbersArray.length; i += selectChunkSize) {
+                    const chunk = appNumbersArray.slice(i, i + selectChunkSize);
+                    const { data: chunkRecords, error: fetchError } = await supabase
+                        .from('bulletin_fetch_queue')
+                        .select('application_number')
+                        .eq('bulletin_no', bulletinNo)
+                        .in('application_number', chunk);
+                    if (fetchError) throw fetchError;
+                    chunkRecords.forEach(r => existingSet.add(r.application_number));
+                }
+                
+                const newRecordsToInsert = appNumbersArray
+                    .filter(appNo => !existingSet.has(appNo))
+                    .map(appNo => ({
+                        application_number: appNo,
+                        bulletin_no: bulletinNo,
+                        status: 'pending'
+                    }));
 
-                document.getElementById('currentAppNoText').innerText = `Aktif Namlu: ${activeRequests}/${CONCURRENCY_LIMIT} | İşlenen: ${currentTask.application_number}`;
+                const duplicateCount = existingSet.size;
 
-                if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
-                    botIsRunning = false;
-                    supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).in('id', idsToProcess);
-                    document.getElementById('stopBotBtn').click();
-                    alert("Bağlantı Hatası: Chrome Eklentisi ile iletişim kurulamıyor!");
+                if (newRecordsToInsert.length === 0) {
+                    feedbackInfo.innerHTML = `<span class="text-warning"><i class="fas fa-exclamation-triangle"></i> Tüm kayıtlar (${duplicateCount} adet) zaten bu bülten için kuyrukta mevcut! Yeni kayıt eklenmedi.</span>`;
+                    btn.innerHTML = 'Kuyruğa Kaydet';
                     return;
                 }
 
-                // 🔥 Aktif eklentiyi otomatik bul ve mesajı ona gönder
+                feedbackInfo.innerHTML = `<span class="text-info">${newRecordsToInsert.length} yeni kayıt yazılıyor...</span>`;
+                const chunkSize = 1000;
+                
+                for (let i = 0; i < newRecordsToInsert.length; i += chunkSize) {
+                    const chunk = newRecordsToInsert.slice(i, i + chunkSize);
+                    const { error: insertError } = await supabase.from('bulletin_fetch_queue').upsert(chunk, { 
+                        onConflict: 'application_number, bulletin_no', 
+                        ignoreDuplicates: true 
+                    });
+                    if (insertError) throw insertError;
+                }
+
+                let successMessage = `<i class="fas fa-check-circle"></i> ${newRecordsToInsert.length} başvuru başarıyla kuyruğa eklendi.`;
+                if (duplicateCount > 0) {
+                    successMessage += ` <br><small class="text-secondary"><i class="fas fa-info-circle"></i> <b>${duplicateCount} adet</b> kayıt mükerrer olduğu için atlandı.</small>`;
+                }
+                
+                feedbackInfo.innerHTML = `<span class="text-success">${successMessage}</span>`;
+                btn.innerHTML = '<i class="fas fa-check"></i> Bitti';
+                parsedApplicationNumbers.clear();
+                updateQueueStats(); 
+
+            } catch (error) {
+                feedbackInfo.innerHTML = `<span class="text-danger">Hata: ${error.message}</span>`;
+                btn.disabled = false;
+                btn.innerHTML = 'Tekrar Dene';
+            }
+        });
+
+// --- BÖLÜM 2: OTOMATİK TAZELEMELİ GÜVENLİ TEK-IP MODU (ELLE F5 GEREKTİRMEZ) ---
+        let botIsRunning = false;
+        let isCoolingDown = false;
+        
+        let sessionTotalTasks = 0; 
+        let sessionCompletedTasks = 0;
+        
+        const CONCURRENCY_LIMIT = 1;      // Tek sıralı kanal (reCAPTCHA çakışmasını sıfırlar)
+        let dynamicGapMs = 3350;          // İstekler arası ~3.35 sn
+        const AUTO_REFRESH_EVERY = 16;    // 21 sınırına çarpmadan her 16 kayıtta bir otomatik TPE F5!
+        let sinceLastRefresh = 0;
+        let consecutiveAutoReloadFails = 0;
+        let nextLaunchTime = 0;
+        let activeRequests = 0;
+        let isFetchingQueue = false;
+
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+        function reloadTpeTabAsync() {
+            return new Promise((resolve) => {
+                sendMessageToExtension({ type: 'RELOAD_TPE_TAB' }, (res) => {
+                    resolve(res && res.success);
+                });
+            });
+        }
+
+        async function waitLaunchSlot() {
+            const now = Date.now();
+            const jitter = Math.floor(Math.random() * 400) - 200; // ±200ms doğal insan sapması
+            const currentGap = Math.max(3000, dynamicGapMs + jitter);
+            const scheduled = Math.max(now, nextLaunchTime);
+            nextLaunchTime = scheduled + currentGap;
+            const waitMs = scheduled - now;
+            if (waitMs > 0) {
+                await sleep(waitMs);
+            }
+        }
+
+        // Her 16 kayıtta bir reCAPTCHA puanı düşmeden sekmeyi otomatik tazeler
+        async function proactiveTabRefresh() {
+            if (isCoolingDown || !botIsRunning) return;
+            isCoolingDown = true;
+
+            const actionEl = document.getElementById('currentActionText');
+            actionEl.className = "font-weight-bold text-info";
+            actionEl.innerText = `🔄 16 Kayıt Tamamlandı — reCAPTCHA anahtarı otomatik tazeleniyor...`;
+
+            await reloadTpeTabAsync();
+            await sleep(2500); // Sayfanın ve reCAPTCHA'nın tam oturması için 2.5 sn pay
+
+            sinceLastRefresh = 0;
+            nextLaunchTime = Date.now();
+            isCoolingDown = false;
+
+            if (botIsRunning) {
+                actionEl.className = "font-weight-bold text-success";
+                actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+                processNextItem();
+            }
+        }
+
+        async function handleLimitPause(reasonText) {
+            if (isCoolingDown || !botIsRunning) return;
+            isCoolingDown = true;
+
+            const actionEl = document.getElementById('currentActionText');
+
+            let waitTicks = 0;
+            while (activeRequests > 0 && waitTicks < 50) {
+                await sleep(100);
+                waitTicks++;
+            }
+
+            if (reasonText.includes("reCAPTCHA")) {
+                consecutiveAutoReloadFails++;
+
+                // Üst üste 3 kez otomatik F5'e rağmen reCAPTCHA geçilmezse ancak o zaman kullanıcıya haber ver
+                if (consecutiveAutoReloadFails >= 3) {
+                    isCoolingDown = false;
+                    botIsRunning = false;
+                    document.getElementById('stopBotBtn').style.display = 'none';
+                    document.getElementById('startBotBtn').style.display = 'block';
+                    document.getElementById('startBotBtn').innerHTML = '<i class="fas fa-play mr-2"></i>Devam Et';
+                    document.getElementById('sessionAlert').style.display = 'block';
+                    actionEl.className = "font-weight-bold text-danger";
+                    actionEl.innerText = "⚠️ TPE Sekmesini ayrı bir pencerede görünür bırakıp 1 kez arama yapın ve Devam Et'e basın.";
+                    updateQueueStats();
+                    return;
+                }
+
+                // DURMA! Otomatik F5 at, 12 sn dinlen ve kendi kendine devam et!
+                actionEl.className = "font-weight-bold text-warning";
+                actionEl.innerText = `🔄 reCAPTCHA Puanı Tazeleme (${consecutiveAutoReloadFails}/3) — TPE sekmesi otomatik yenileniyor...`;
+                await reloadTpeTabAsync();
+
+                for (let s = 12; s > 0; s--) {
+                    if (!botIsRunning) { isCoolingDown = false; return; }
+                    actionEl.innerText = `🔄 Oturum yenilendi, güvenli devam için bekleniyor: ${s} sn...`;
+                    await sleep(1000);
+                }
+
+                sinceLastRefresh = 0;
+                nextLaunchTime = Date.now();
+                isCoolingDown = false;
+
+                if (botIsRunning) {
+                    actionEl.className = "font-weight-bold text-success";
+                    actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+                    processNextItem();
+                }
+                return;
+            }
+
+            // TPE 20 İstek Kotası
+            dynamicGapMs = Math.min(4000, dynamicGapMs + 150);
+            const waitSec = 35;
+
+            actionEl.className = "font-weight-bold text-warning";
+            for (let s = waitSec; s > 0; s--) {
+                if (!botIsRunning) { isCoolingDown = false; return; }
+                actionEl.innerText = `⏳ TPE Kota Molası (${s} sn) — Yeni tempo: ${(dynamicGapMs / 1000).toFixed(2)} sn/kayıt...`;
+                await sleep(1000);
+            }
+
+            await reloadTpeTabAsync();
+            sinceLastRefresh = 0;
+            nextLaunchTime = Date.now();
+            isCoolingDown = false;
+
+            if (botIsRunning) {
+                actionEl.className = "font-weight-bold text-success";
+                actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+                processNextItem();
+            }
+        }
+
+        async function updateQueueStats() {
+            const { count: pendingCount } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'pending');
+            const { count: errorCount } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'error');
+
+            const elPending = document.getElementById('qPending');
+            const elCompleted = document.getElementById('qCompleted');
+            const elError = document.getElementById('qError');
+
+            if (elPending) elPending.innerText = `Bekleyen: ${pendingCount || 0}`;
+            if (elCompleted) elCompleted.innerText = `Oturumda Biten: ${sessionCompletedTasks}`;
+            if (elError) elError.innerText = `Hatalı: ${errorCount || 0}`;
+
+            const elProgress = document.getElementById('queueProgressBar');
+            if (elProgress) {
+                if (sessionTotalTasks > 0) {
+                    let percent = Math.round((sessionCompletedTasks / sessionTotalTasks) * 100);
+                    if (percent > 100) percent = 100;
+                    elProgress.style.width = `${percent}%`;
+                    elProgress.innerText = `%${percent}`;
+                    elProgress.classList.toggle('bg-success', percent === 100);
+                    elProgress.classList.toggle('bg-primary', percent !== 100);
+                } else {
+                    elProgress.style.width = `0%`;
+                    elProgress.innerText = `%0`;
+                }
+            }
+        }
+
+        const elErrorBadge = document.getElementById('qError');
+        if (elErrorBadge) {
+            elErrorBadge.addEventListener('click', async () => {
+                const { data: errorItems, error } = await supabase
+                    .from('bulletin_fetch_queue')
+                    .select('application_number, error_message')
+                    .eq('status', 'error')
+                    .limit(100);
+                    
+                if (error || !errorItems || errorItems.length === 0) {
+                    Swal.fire('Bilgi', 'Şu an gösterilecek bir hata kaydı bulunmuyor.', 'info');
+                    return;
+                }
+
+                let tableHtml = `<table class="table table-sm table-hover text-left" style="font-size: 0.9rem;">
+                    <thead class="bg-light"><tr><th>Başvuru No</th><th>Hata Sebebi / Log</th></tr></thead><tbody>`;
+                errorItems.forEach(item => {
+                    tableHtml += `<tr>
+                        <td class="font-weight-bold text-dark">${item.application_number}</td>
+                        <td class="text-danger">${item.error_message || 'Bilinmeyen Hata'}</td>
+                    </tr>`;
+                });
+                tableHtml += `</tbody></table>`;
+
+                Swal.fire({
+                    title: 'Hata Veren Kayıtlar',
+                    html: `<div style="max-height: 350px; overflow-y: auto; border: 1px solid #eee; border-radius: 5px;">${tableHtml}</div>`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#1cc88a',
+                    confirmButtonText: '<i class="fas fa-redo mr-1"></i> Hepsini Tekrar Kuyruğa Al',
+                    cancelButtonText: 'Kapat',
+                    width: '700px'
+                }).then(async (result) => {
+                    if (result.isConfirmed) {
+                        Swal.fire({ title: 'İşleniyor...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
+                        await supabase.from('bulletin_fetch_queue').update({ status: 'pending', error_message: null }).eq('status', 'error');
+                        Swal.fire('Başarılı!', 'Hatalı kayıtlar tekrar kuyruğa alındı.', 'success');
+                        updateQueueStats();
+                    }
+                });
+            });
+        }    
+        
+        const addManualBtn = document.getElementById('addManualAppNoBtn');
+        if (addManualBtn) {
+            addManualBtn.addEventListener('click', async () => {
+                const bulletinNo = document.getElementById('manualBulletinNo').value.trim();
+                const appNo = document.getElementById('manualAppNoInput').value.trim();
+                if (!bulletinNo || !appNo) {
+                    alert('Lütfen hem bülten numarasını hem de başvuru numarasını giriniz!');
+                    return;
+                }
+                
+                const originalHtml = addManualBtn.innerHTML;
+                addManualBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Bekleyin...';
+                addManualBtn.disabled = true;
+                try {
+                    await supabase.from('trademark_bulletins').upsert({ id: bulletinNo.replace('/', ''), bulletin_no: bulletinNo, type: 'marka' }, { onConflict: 'id', ignoreDuplicates: true });
+                    const { error: queueError } = await supabase.from('bulletin_fetch_queue').upsert({ application_number: appNo, bulletin_no: bulletinNo, status: 'pending' }, { onConflict: 'application_number, bulletin_no', ignoreDuplicates: true });
+                    if (queueError) throw queueError;
+                    alert(`${appNo} numaralı başvuru ${bulletinNo} bülten kuyruğuna eklendi!`);
+                    document.getElementById('manualAppNoInput').value = ''; 
+                    updateQueueStats();
+                } catch (err) {
+                    alert("Veritabanı hatası oluştu: " + err.message);
+                } finally {
+                    addManualBtn.innerHTML = originalHtml;
+                    addManualBtn.disabled = false;
+                }
+            });
+        }
+
+        document.getElementById('startBotBtn').addEventListener('click', async () => {
+            if (!EXTENSION_IDS || EXTENSION_IDS.length === 0) {
+                alert("Lütfen koddaki EXTENSION_IDS dizisine eklenti kimliklerinizi yazın!");
+                return;
+            }
+
+            if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
+                alert("Bağlantı Hatası: Chrome Eklentisi ile iletişim kurulamıyor!");
+                return;
+            }
+
+            await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('status', 'processing');
+
+            const { count: currentPending } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'pending');
+            if (!currentPending || currentPending === 0) {
+                alert("Kuyrukta bekleyen işlem yok!");
+                return;
+            }
+
+            sessionTotalTasks = currentPending;
+            sessionCompletedTasks = 0;
+            sinceLastRefresh = 0;
+            consecutiveAutoReloadFails = 0;
+            nextLaunchTime = Date.now();
+            isCoolingDown = false;
+
+            botIsRunning = true;
+            document.getElementById('startBotBtn').style.display = 'none';
+            document.getElementById('stopBotBtn').style.display = 'block';
+            document.getElementById('sessionAlert').style.display = 'none';
+            document.getElementById('currentActionText').innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+            document.getElementById('currentActionText').className = "font-weight-bold text-success";
+            
+            await updateQueueStats();
+            processNextItem();
+        });
+
+        document.getElementById('stopBotBtn').addEventListener('click', () => {
+            botIsRunning = false;
+            isCoolingDown = false;
+            document.getElementById('stopBotBtn').style.display = 'none';
+            document.getElementById('startBotBtn').style.display = 'block';
+            document.getElementById('startBotBtn').innerHTML = '<i class="fas fa-play mr-2"></i>Devam Et';
+            document.getElementById('currentActionText').innerText = "Robot Durduruldu.";
+            document.getElementById('currentActionText').className = "font-weight-bold text-danger";
+        });
+
+        async function processNextItem() {
+            if (!botIsRunning || isCoolingDown) return;
+            if (activeRequests >= CONCURRENCY_LIMIT) return;
+            if (isFetchingQueue) return; 
+            isFetchingQueue = true;
+
+            try {
+                const { data: queueItems, error: fetchError } = await supabase
+                    .from('bulletin_fetch_queue')
+                    .select('*')
+                    .eq('status', 'pending')
+                    .order('created_at', { ascending: true })
+                    .limit(1);
+
+                isFetchingQueue = false;
+                if (fetchError) throw fetchError;
+
+                if (!queueItems || queueItems.length === 0) {
+                    if (activeRequests === 0) {
+                        botIsRunning = false;
+                        document.getElementById('currentActionText').innerText = "Kuyruk Tamamen Bitti! 🎉";
+                        document.getElementById('stopBotBtn').style.display = 'none';
+                        document.getElementById('startBotBtn').style.display = 'block';
+                        updateQueueStats();
+                    }
+                    return;
+                }
+
+                const currentTask = queueItems[0];
+                await supabase.from('bulletin_fetch_queue').update({ status: 'processing' }).eq('id', currentTask.id);
+
+                activeRequests++;
+                await waitLaunchSlot();
+
+                if (!botIsRunning || isCoolingDown) {
+                    activeRequests--;
+                    await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('id', currentTask.id);
+                    return;
+                }
+
+                document.getElementById('currentAppNoText').innerText = `Paket: ${sinceLastRefresh + 1}/${AUTO_REFRESH_EVERY} | Tempo: ${(dynamicGapMs / 1000).toFixed(2)} sn | İşlenen: ${currentTask.application_number}`;
+
                 sendMessageToExtension({
                     type: 'FETCH_TRADEMARK_API',
                     data: { applicationNo: currentTask.application_number }
                 }, async (response) => {
-                    activeRequests--; // Mermi hedeften döndü, namlu boşa çıktı!
+                    activeRequests--;
                     
                     try {
                         if (!response) {
                             await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('id', currentTask.id);
-                            if(botIsRunning) document.getElementById('stopBotBtn').click();
+                            if (botIsRunning && !isCoolingDown) {
+                                document.getElementById('stopBotBtn').click();
+                                alert("Açık bir TürkPatent Araştırma sekmesi bulunamadı veya eklenti bağlantısı koptu!");
+                            }
                             return;
                         }
 
-                        if (response.error === 'HUMAN_CHECK_ERROR') {
-                            botIsRunning = false; 
+                        if (response.error === 'HUMAN_CHECK_ERROR' || (typeof response.error === 'string' && response.error.includes('Invalid site key'))) {
                             await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('id', currentTask.id);
-                            document.getElementById('stopBotBtn').style.display = 'none';
-                            document.getElementById('startBotBtn').style.display = 'block';
-                            document.getElementById('startBotBtn').innerHTML = '<i class="fas fa-play mr-2"></i>Devam Et';
-                            document.getElementById('sessionAlert').style.display = 'block';
-                            document.getElementById('currentActionText').innerText = "Google reCAPTCHA Engeli!";
-                            document.getElementById('currentActionText').className = "font-weight-bold text-danger";
+                            handleLimitPause("reCAPTCHA Doğrulaması");
                             return;
                         }
+
+                        if (response.error === 'TOO_MANY_REQUESTS' || response.error === 'Failed to fetch') {
+                            await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('id', currentTask.id);
+                            handleLimitPause("TPE Sunucu Limiti");
+                            return;
+                        }
+
+                        // Başarılı yanıt geldiyse ardışık reCAPTCHA sayacını sıfırla!
+                        consecutiveAutoReloadFails = 0;
 
                         if (response.error === 'NOT_FOUND') {
                             await supabase.from('bulletin_fetch_queue').update({ status: 'error', error_message: 'TPE Bulunamadı' }).eq('id', currentTask.id);
@@ -621,7 +715,7 @@
                                         const { data: publicUrl } = supabase.storage.from('brand_images').getPublicUrl(fileName);
                                         uploadedImageUrl = publicUrl.publicUrl;
                                     }
-                                } catch(imgErr) {}
+                                } catch (imgErr) {}
                             }
 
                             const recordToInsert = {
@@ -664,31 +758,26 @@
                             }
                         }
 
-                        // 🔥 YENİ: Görev bittiğinde oturum sayacını artır (Başarılı veya hatalı olması fark etmez, görev bitti)
                         sessionCompletedTasks++;
-                        
-                        if (activeRequests % 2 === 0) updateQueueStats();
+                        sinceLastRefresh++;
+                        updateQueueStats();
 
-                        // 🔥 BOŞALAN NAMLUNUN YERİNE ANINDA YENİSİNİ DOLDUR!
-                        processNextItem();
+                        // 16 kayıtta bir reCAPTCHA eskimeden sekmeyi otomatik yenile!
+                        if (sinceLastRefresh >= AUTO_REFRESH_EVERY) {
+                            proactiveTabRefresh();
+                        } else {
+                            processNextItem();
+                        }
 
                     } catch (innerError) {
-                        processNextItem();
+                        if (!isCoolingDown) processNextItem();
                     }
                 });
-            });
 
-            // Eğer hala boş namlu kaldıysa döngüyü tekrar tetikle
-            if (activeRequests < CONCURRENCY_LIMIT) {
-                processNextItem();
+            } catch (error) {
+                isFetchingQueue = false;
             }
-
-        } catch (error) {
-            isFetchingQueue = false;
         }
-    }
-
-</script>
-
+    </script>
 </body>
 </html>

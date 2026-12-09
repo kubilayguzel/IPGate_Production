@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bülten Scrape Merkezi | IPGate</title>
+    <title>Bülten Aktarım & Scrape Merkezi | IPGate</title>
     
     <link rel="stylesheet" href="css/shared-styles.css"> 
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
@@ -21,44 +21,83 @@
         <main class="main-container">
             <div class="container-fluid mt-4">
                 <div class="d-sm-flex align-items-center justify-content-between mb-4">
-                    <h1 class="h3 mb-0 text-gray-800"><i class="fas fa-spider mr-2 text-primary"></i>Bülten Scrape (API Botu)</h1>
-                    <p class="text-muted">TürkPatent üzerinden e-Devlet şifresi GEREKTİRMEDEN otomatik veri kazıma merkezi.</p>
+                    <h1 class="h3 mb-0 text-gray-800"><i class="fas fa-file-import mr-2 text-primary"></i>Bülten Doğrudan PDF Aktarım & API Merkezi</h1>
+                    <p class="text-muted mb-0">500 MB+ Resmi Marka Bülteni PDF'inden doğrudan görsel + sınıflandırılmış eşya aktarımı ve yedek API botu.</p>
                 </div>
 
                 <div class="row">
-                    <div class="col-xl-6 col-lg-6">
+                    <!-- SOL SÜTUN: DOĞRUDAN PDF AKTARIM MOTORU VE MANUEL EKLEME -->
+                    <div class="col-xl-7 col-lg-7">
                         <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
-                            <div class="card-header bg-white" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
-                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-file-pdf mr-2 text-danger"></i>1. Bülten PDF'ini Oku ve Kuyruğa At</h5>
+                            <div class="card-header bg-white d-flex justify-content-between align-items-center" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
+                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;">
+                                    <i class="fas fa-bolt mr-2 text-warning"></i>1. Tam Bülten PDF Doğrudan Aktarım Motoru (API'siz)
+                                </h5>
+                                <span id="niceDictBadge" class="badge badge-secondary px-2 py-1">Nice Sözlüğü Yükleniyor...</span>
                             </div>
                             <div class="card-body p-4">
                                 <div class="custom-file mb-3">
                                     <input type="file" class="custom-file-input" id="bulletinPdfInput" accept="application/pdf">
-                                    <label class="custom-file-label" for="bulletinPdfInput" data-browse="Seç">Bülten PDF Dosyasını Yükleyin</label>
+                                    <label class="custom-file-label" for="bulletinPdfInput" data-browse="PDF Seç">Resmi Marka Bülteni PDF Dosyasını Seçin (3500-4000 Sayfa)</label>
                                 </div>
-                                <small class="form-text text-muted mb-4" id="pdfProcessStatus">Bekleniyor...</small>
+                                <small class="form-text text-muted mb-3" id="pdfProcessStatus">Bülten PDF dosyası bekleniyor...</small>
 
                                 <div class="row">
-                                    <div class="col-md-6 mb-3">
+                                    <div class="col-md-4 mb-3">
                                         <label class="font-weight-bold text-secondary small">Bülten No</label>
-                                        <input type="text" class="form-control" id="extractedBulletinNo" placeholder="Örn: 2026/484">
+                                        <input type="text" class="form-control" id="extractedBulletinNo" placeholder="Örn: 504">
                                     </div>
-                                    <div class="col-md-6 mb-3">
+                                    <div class="col-md-4 mb-3">
                                         <label class="font-weight-bold text-secondary small">Bülten Tarihi</label>
-                                        <input type="text" class="form-control" id="extractedBulletinDate" placeholder="Örn: 12.01.2026">
+                                        <input type="text" class="form-control" id="extractedBulletinDate" placeholder="Örn: 12.11.2026">
                                     </div>
-                                    <div class="col-md-12 mb-3">
-                                        <label class="font-weight-bold text-secondary small">Eşsiz Başvuru Sayısı</label>
-                                        <input type="text" class="form-control bg-light" id="extractedCount" readonly style="font-weight: 700; color: #1cc88a; font-size: 1.2rem;">
+                                    <div class="col-md-4 mb-3">
+                                        <label class="font-weight-bold text-secondary small">Devam Sayfası (Opsiyonel)</label>
+                                        <input type="number" class="form-control" id="resumeFromPageInput" placeholder="Baştan (Otomatik)" min="1">
                                     </div>
                                 </div>
 
+                                <!-- Tespit Edilen 4 Bölüm Tablosu -->
+                                <div id="detectedSectionsBox" style="display:none;" class="mb-3">
+                                    <label class="font-weight-bold text-secondary small mb-1">İçindekiler'den Tespit Edilen Hedef Bölümler:</label>
+                                    <div id="detectedSectionsTable" class="table-responsive"></div>
+                                </div>
+
+                                <!-- İlerleme Çubuğu ve Canlı Sayaçlar -->
+                                <div id="pdfDirectProgressArea" style="display:none;" class="mb-3 p-3 bg-light" style="border-radius: 10px;">
+                                    <div class="d-flex justify-content-between small font-weight-bold mb-1">
+                                        <span id="pdfLiveSectionText" class="text-primary">Hazırlanıyor...</span>
+                                        <span id="pdfLiveCountsText" class="text-dark">Aktarılan: 0 | Logo: 0 | Kelime JPEG: 0</span>
+                                    </div>
+                                    <div class="progress mb-2" style="height: 22px; border-radius: 10px;">
+                                        <div id="pdfDirectProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 0%; font-weight: bold;">%0</div>
+                                    </div>
+                                    <div class="d-flex justify-content-between small text-muted">
+                                        <span id="pdfClassSplitStats">Tek Sınıf: 0 | Sözlükle Bölünen: 0 | Genel/Birleşik: 0</span>
+                                        <span id="pdfElapsedText">Süre: 0 sn</span>
+                                    </div>
+                                </div>
+
+                                <div class="custom-control custom-checkbox mb-2">
+                                    <input type="checkbox" class="custom-control-input" id="skipExistingCheckbox" checked>
+                                    <label class="custom-control-label small font-weight-bold text-dark" for="skipExistingCheckbox">
+                                        Bu bültende zaten kayıtlı olan markaları atla (API'den çekilenleri ve mevcut görselleri korur, hız kazandırır)
+                                    </label>
+                                </div>
                                 <hr>
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <div id="saveResultFeedback" style="font-weight: 600; font-size: 0.9rem;"></div>
-                                    <button class="btn btn-primary px-4 py-2" id="saveToQueueBtn" disabled style="border-radius: 8px; font-weight: 600;">
-                                        <i class="fas fa-database mr-2"></i>Kuyruğa Kaydet
-                                    </button>
+                                <div class="d-flex flex-wrap justify-content-between align-items-center">
+                                    <div id="saveResultFeedback" class="mb-2" style="font-weight: 600; font-size: 0.9rem;"></div>
+                                    <div>
+                                        <button class="btn btn-outline-secondary px-3 py-2 mr-2" id="saveToQueueBtn" disabled style="border-radius: 8px; font-weight: 600;" title="Sadece başvuru numaralarını eski API kuyruğuna atar">
+                                            <i class="fas fa-list-ol mr-1"></i>Sadece Kuyruğa At
+                                        </button>
+                                        <button class="btn btn-primary px-4 py-2" id="startDirectPdfImportBtn" disabled style="border-radius: 8px; font-weight: 700;">
+                                            <i class="fas fa-cloud-upload-alt mr-2"></i>PDF'ten Doğrudan Bültene Aktar
+                                        </button>
+                                        <button class="btn btn-danger px-4 py-2" id="stopDirectPdfImportBtn" style="display:none; border-radius: 8px; font-weight: 700;">
+                                            <i class="fas fa-stop mr-2"></i>Durdur
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -66,19 +105,19 @@
                         <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
                             <div class="card-header bg-white" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
                                 <h5 class="m-0 font-weight-bold" style="color: #1e3c72;">
-                                    <i class="fas fa-keyboard mr-2 text-warning"></i>Manuel Başvuru Ekle
+                                    <i class="fas fa-keyboard mr-2 text-warning"></i>Manuel Başvuru Ekle (API Kuyruğu)
                                 </h5>
                             </div>
                             <div class="card-body p-4">
                                 <div class="row">
                                     <div class="col-md-5 mb-3">
                                         <label class="font-weight-bold text-secondary small">Hedef Bülten No</label>
-                                        <input type="text" class="form-control" id="manualBulletinNo" placeholder="Örn: 488">
+                                        <input type="text" class="form-control" id="manualBulletinNo" placeholder="Örn: 2026/504">
                                     </div>
                                     <div class="col-md-7 mb-3">
                                         <label class="font-weight-bold text-secondary small">Başvuru No</label>
                                         <div class="input-group">
-                                            <input type="text" class="form-control" id="manualAppNoInput" placeholder="Örn: 2024/12345">
+                                            <input type="text" class="form-control" id="manualAppNoInput" placeholder="Örn: 2026/123456">
                                             <div class="input-group-append">
                                                 <button id="addManualAppNoBtn" class="btn btn-success font-weight-bold" type="button">
                                                     <i class="fas fa-plus mr-1"></i>Kuyruğa At
@@ -88,44 +127,42 @@
                                     </div>
                                 </div>
                                 <small class="text-muted">
-                                    <i class="fas fa-info-circle"></i> Girdiğiniz numara doğrudan <b>bulletin_fetch_queue</b> tablosuna eklenir. Botu başlattığınızda TPE'den kazınır.
+                                    <i class="fas fa-info-circle"></i> Girdiğiniz numara <b>bulletin_fetch_queue</b> tablosuna eklenir ve sağdaki API botuyla TPE'den çekilir.
                                 </small>
                             </div>
                         </div>
                     </div>
 
-                    <div class="col-xl-6 col-lg-6">
+                    <!-- SAĞ SÜTUN: YEDEK TPE API BOTU -->
+                    <div class="col-xl-5 col-lg-5">
                         <div class="card shadow-sm mb-4" style="border-radius: 12px; border: 1px solid #e3e6f0;">
                             <div class="card-header bg-white d-flex justify-content-between align-items-center" style="border-bottom: 1px solid #e3e6f0; padding: 1.25rem;">
-                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-rocket mr-2 text-info"></i>2. Çoklu-Motor Kontrol Merkezi</h5>
+                                <h5 class="m-0 font-weight-bold" style="color: #1e3c72;"><i class="fas fa-robot mr-2 text-info"></i>2. Yedek TPE API Botu</h5>
                                 <div>
-                                    <span class="badge badge-warning px-3 py-2 mr-1" id="qPending" style="font-size: 0.9rem;">Bekleyen: 0</span>
-                                    <span class="badge badge-success px-3 py-2 mr-1" id="qCompleted" style="font-size: 0.9rem;">Biten: 0</span>
-                                    <span class="badge badge-danger px-3 py-2 shadow-sm" id="qError" style="font-size: 0.9rem; cursor: pointer; transition: 0.2s;" title="Hata detaylarını görmek için tıklayın">Hatalı: 0 <i class="fas fa-search ms-1"></i></span>
+                                    <span class="badge badge-warning px-2 py-2 mr-1" id="qPending" style="font-size: 0.85rem;">Bekleyen: 0</span>
+                                    <span class="badge badge-success px-2 py-2 mr-1" id="qCompleted" style="font-size: 0.85rem;">Biten: 0</span>
+                                    <span class="badge badge-danger px-2 py-2 shadow-sm" id="qError" style="font-size: 0.85rem; cursor: pointer;" title="Hata detaylarını görmek için tıklayın">Hatalı: 0 <i class="fas fa-search ml-1"></i></span>
                                 </div>
                             </div>
                             <div class="card-body p-4 text-center">
-                                
                                 <div id="sessionAlert" class="alert alert-danger text-left" style="display: none; border-radius: 10px; border-width: 2px;">
-                                    <h5 class="alert-heading font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i>reCAPTCHA Doğrulaması Gerekiyor!</h5>
-                                    <p class="mb-1">TürkPatent sekmesinin oturum puanı düştü.</p>
-                                    <hr class="my-2">
-                                    <p class="mb-0 small"><strong>Ne Yapmalıyım?</strong> Ayrı pencerede açık olan TürkPatent Araştırma sekmesine gidin, <b>elle F5</b> yapıp rastgele 1 marka aratın ve aşağıdaki <b>Devam Et</b> butonuna basın.</p>
+                                    <h6 class="alert-heading font-weight-bold"><i class="fas fa-exclamation-triangle mr-2"></i>reCAPTCHA Doğrulaması Gerekiyor!</h6>
+                                    <p class="mb-0 small">Ayrı pencerede açık olan TürkPatent Araştırma sekmesine gidin, <b>elle F5</b> yapıp rastgele 1 kelime aratın ve <b>Devam Et</b> butonuna basın.</p>
                                 </div>
 
-                                <div class="mb-4 mt-3">
-                                    <h4 class="font-weight-bold text-secondary" id="currentActionText">Sistem Hazır. Görev Bekleniyor...</h4>
-                                    <p class="text-muted" id="currentAppNoText" style="font-size: 1.1rem;">-</p>                     
+                                <div class="mb-4 mt-2">
+                                    <h5 class="font-weight-bold text-secondary" id="currentActionText">Sistem Hazır. Görev Bekleniyor...</h5>
+                                    <p class="text-muted small" id="currentAppNoText">-</p>                     
                                 </div>
 
-                                <div class="progress mb-4" style="height: 25px; border-radius: 12px;">
-                                    <div id="queueProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 0%; font-size: 14px; font-weight: bold;">%0</div>
+                                <div class="progress mb-4" style="height: 22px; border-radius: 10px;">
+                                    <div id="queueProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 0%; font-size: 13px; font-weight: bold;">%0</div>
                                 </div>
 
-                                <button id="startBotBtn" class="btn btn-success px-5 py-3 font-weight-bold shadow-sm w-100" style="border-radius: 10px; font-size: 1.1rem;">
-                                    <i class="fas fa-play mr-2"></i>5x Kesintisiz Paketi Başlat
+                                <button id="startBotBtn" class="btn btn-success px-4 py-3 font-weight-bold shadow-sm w-100" style="border-radius: 10px; font-size: 1rem;">
+                                    <i class="fas fa-play mr-2"></i>Güvenli API Akışını Başlat
                                 </button>
-                                <button id="stopBotBtn" class="btn btn-danger px-5 py-3 font-weight-bold shadow-sm w-100" style="display: none; border-radius: 10px; font-size: 1.1rem;">
+                                <button id="stopBotBtn" class="btn btn-danger px-4 py-3 font-weight-bold shadow-sm w-100" style="display: none; border-radius: 10px; font-size: 1rem;">
                                     <i class="fas fa-stop mr-2"></i>Durdur
                                 </button>
                             </div>
@@ -144,10 +181,9 @@
         import { supabase } from './supabase-config.js';
         import { loadSharedLayout } from './js/layout-loader.js';
 
-        // KENDİ EKLENTİ ID'LERİNİZ
         const EXTENSION_IDS = [
-            "kdiejfokbbkhblndnfocffijcikdbgmn", // 1. Bilgisayar / Eklenti
-            "mclljcgiblhmhlanibkmepjohgoocadn"  // 2. Bilgisayar / Eklenti
+            "kdiejfokbbkhblndnfocffijcikdbgmn",
+            "mclljcgiblhmhlanibkmepjohgoocadn"
         ];
         let ACTIVE_EXTENSION_ID = null;
 
@@ -163,31 +199,17 @@
                 });
                 return;
             }
-
             let index = 0;
             function tryNext() {
-                if (index >= EXTENSION_IDS.length) {
-                    callback(null);
-                    return;
-                }
+                if (index >= EXTENSION_IDS.length) { callback(null); return; }
                 const currentId = EXTENSION_IDS[index];
                 chrome.runtime.sendMessage(currentId, message, (response) => {
-                    if (chrome.runtime.lastError) {
-                        index++;
-                        tryNext();
-                    } else {
-                        ACTIVE_EXTENSION_ID = currentId;
-                        callback(response);
-                    }
+                    if (chrome.runtime.lastError) { index++; tryNext(); }
+                    else { ACTIVE_EXTENSION_ID = currentId; callback(response); }
                 });
             }
             tryNext();
         }
-
-        document.addEventListener('DOMContentLoaded', async () => {
-            await loadSharedLayout({ activeMenuLink: 'bulletin-scraper.html' });
-            updateQueueStats();
-        });
 
         function base64ToBlob(base64, contentType = 'image/jpeg') {
             const byteCharacters = atob(base64);
@@ -201,152 +223,1200 @@
             return new Blob(byteArrays, { type: contentType });
         }
 
-        // --- BÖLÜM 1: PDF OKUMA VE KUYRUĞA ATMA ---
-        let parsedApplicationNumbers = new Set();
+        // =========================================================================
+        // ADIM 0: SUPABASE `nice_classes` SÖZLÜĞÜNÜ YÜKLE VE İNDEKSLE
+        // =========================================================================
+        // niceDictionaryMap: Map<classNum(int), Array<{ fullNorm, prefix5, clauses, tokenSet }>>
+        const niceDictionaryMap = new Map();
+
+        function normalizeForMatch(str) {
+            if (!str) return '';
+            return str
+                .toLocaleLowerCase('tr-TR')
+                .replace(/ı/g, 'i').replace(/ğ/g, 'g').replace(/ü/g, 'u')
+                .replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ç/g, 'c')
+                .replace(/â/g, 'a').replace(/î/g, 'i').replace(/û/g, 'u')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function firstNWords(normStr, n = 5) {
+            return normStr.split(' ').filter(Boolean).slice(0, n).join(' ');
+        }
+
+        async function loadNiceClassesDictionary() {
+            const badge = document.getElementById('niceDictBadge');
+            try {
+                const { data, error } = await supabase
+                    .from('nice_classes')
+                    .select('class_number, class_title, sub_classes');
+
+                if (error) throw error;
+
+                let totalSubCount = 0;
+                (data || []).forEach(row => {
+                    const cNum = parseInt(row.class_number, 10);
+                    if (!cNum) return;
+
+                    let subs = row.sub_classes;
+                    if (typeof subs === 'string') {
+                        try { subs = JSON.parse(subs); } catch (e) { subs = []; }
+                    }
+                    if (!Array.isArray(subs)) subs = [];
+
+                    const entries = [];
+                    subs.forEach(sc => {
+                        const desc = sc.subClassDescription || sc.description || '';
+                        const fullNorm = normalizeForMatch(desc);
+                        if (!fullNorm) return;
+                        totalSubCount++;
+
+                        const prefix5 = firstNWords(fullNorm, 5);
+                        const prefix4 = firstNWords(fullNorm, 4);
+
+                        // Noktalı virgül, iki nokta ve virgüle göre alt terimler (başvuru sahibi başı silip ortadan mal seçtiyse yakalamak için)
+                        const clauses = desc
+                            .split(/[;:,()]/)
+                            .map(s => normalizeForMatch(s))
+                            .filter(s => s.length >= 4);
+
+                        const tokens = fullNorm.split(' ').filter(w => w.length >= 4);
+                        entries.push({ fullNorm, prefix5, prefix4, clauses, tokenSet: new Set(tokens) });
+                    });
+
+                    // Sınıf ana başlığını da yedek olarak ekle
+                    if (row.class_title) {
+                        const cleanTitle = row.class_title.replace(/^\(\d+\)\s*/, '');
+                        const normTitle = normalizeForMatch(cleanTitle);
+                        if (normTitle) {
+                            entries.push({
+                                fullNorm: normTitle,
+                                prefix5: firstNWords(normTitle, 5),
+                                prefix4: firstNWords(normTitle, 4),
+                                clauses: cleanTitle.split(/[;:,]/).map(s => normalizeForMatch(s)).filter(s => s.length >= 4),
+                                tokenSet: new Set(normTitle.split(' ').filter(w => w.length >= 4))
+                            });
+                        }
+                    }
+
+                    niceDictionaryMap.set(cNum, entries);
+                });
+
+                badge.className = 'badge badge-success px-2 py-1';
+                badge.innerText = `Nice Sözlüğü Hazır (${niceDictionaryMap.size} Sınıf / ${totalSubCount} Alt Grup)`;
+            } catch (err) {
+                console.error('Nice sözlüğü yüklenemedi:', err);
+                badge.className = 'badge badge-danger px-2 py-1';
+                badge.innerText = 'Nice Sözlüğü Hatası!';
+            }
+        }
+
+        // =========================================================================
+        // ADIM 1: AKILLI EŞYA LİSTESİ PARÇALAYICI (TEK SINIF + SÖZLÜK + SINIF 35 KİLİDİ)
+        // =========================================================================
+        function splitSentencesPreservingRetailBlock(goodsText, hasClass35) {
+            if (!goodsText) return [];
+            let workingText = goodsText.trim();
+            const retailBlocks = [];
+
+            // Sınıf 35'in "Müşterilerin malları elverişli bir şekilde görmesi..." bloğunu içindeki noktalarla bölünmemesi için koru
+            if (hasClass35) {
+                const retailRegex = /Müşterilerin\s+malları\s+elverişli[\s\S]*?(?:sağlanabilir\s*\.?\s*\)|bir\s+araya\s+getirilmesi\s+hizmetleri\s*\.?)/gi;
+                workingText = workingText.replace(retailRegex, (match) => {
+                    const placeholder = ` __RETAIL35_BLOCK_${retailBlocks.length}__ `;
+                    retailBlocks.push(match.trim());
+                    return placeholder;
+                });
+            }
+
+            // Kısaltmalardaki noktaları koru (vb. vs. A.Ş. Ltd. Şti.)
+            workingText = workingText
+                .replace(/\b(vb|vs|orn|örn|no|dr|prof|av|ltd|şti|sti|inc|co|corp)\./gi, '$1{{DOT}}')
+                .replace(/A\.Ş\./g, 'A{{DOT}}Ş{{DOT}}');
+
+            // Noktadan sonra boşluk olsun ya da olmasın Büyük Harfle veya Retail bloğuyla başlayan yerlerden böl
+            const rawParts = workingText
+                .split(/\.(?=\s*[A-ZÇĞİÖŞÜ_])/g)
+                .map(s => s.replace(/\{\{DOT\}\}/g, '.').trim())
+                .filter(Boolean);
+
+            const finalSegments = [];
+            for (const part of rawParts) {
+                // İçinde __RETAIL35_BLOCK_X__ varsa onu ayrı segment olarak çıkar
+                const subSplits = part.split(/(__RETAIL35_BLOCK_\d+__)/g).map(s => s.trim()).filter(Boolean);
+                for (const sp of subSplits) {
+                    const m = sp.match(/^__RETAIL35_BLOCK_(\d+)__$/);
+                    if (m) {
+                        finalSegments.push({ text: retailBlocks[parseInt(m[1], 10)], forcedClass: 35 });
+                    } else {
+                        const cleanSeg = sp.endsWith('.') ? sp : (sp + '.');
+                        if (cleanSeg.length > 2) {
+                            finalSegments.push({ text: cleanSeg, forcedClass: null });
+                        }
+                    }
+                }
+            }
+            return finalSegments;
+        }
+
+        function scoreSegmentAgainstClass(segNorm, segPrefix5, segPrefix4, segWords, classNum) {
+            const dictEntries = niceDictionaryMap.get(classNum);
+            if (!dictEntries || dictEntries.length === 0) return 0;
+
+            let bestScore = 0;
+
+            for (const entry of dictEntries) {
+                // 1. İlk 5 kelime birebir aynıysa (TPE alt başlığı tam eşleşmesi -> En yüksek puan: 100)
+                if (segPrefix5.length >= 8 && entry.prefix5 === segPrefix5) {
+                    return 100;
+                }
+                // 2. İlk 4 kelime birebir aynıysa (Puan: 92)
+                if (segPrefix4.length >= 6 && entry.prefix4 === segPrefix4) {
+                    bestScore = Math.max(bestScore, 92);
+                    continue;
+                }
+                // 3. Alt başlık cümlesi segmentin başında geçiyorsa veya tam tersi (Puan: 85)
+                if (segNorm.length >= 8 && (entry.fullNorm.startsWith(segPrefix4) || segNorm.startsWith(entry.prefix4))) {
+                    bestScore = Math.max(bestScore, 85);
+                }
+                // 4. Alt terim (clause) tam eşleşmesi — Örn: Başvuru sahibi sadece "Tespihler." yazdıysa (Puan: 80)
+                for (const cl of entry.clauses) {
+                    if (segNorm === cl || (cl.length >= 7 && segNorm.startsWith(cl))) {
+                        bestScore = Math.max(bestScore, 80);
+                        break;
+                    }
+                }
+                // 5. Kelime kesişimi (Özel yazılmış veya değiştirilmiş cümleler için)
+                if (segWords.length > 0 && bestScore < 75) {
+                    let hits = 0;
+                    for (const w of segWords) {
+                        if (entry.tokenSet.has(w)) hits++;
+                    }
+                    const ratio = hits / segWords.length;
+                    if (hits >= 2 && ratio >= 0.5) {
+                        bestScore = Math.max(bestScore, Math.min(72, Math.round(ratio * 70)));
+                    }
+                }
+            }
+
+            // Hizmet sınıfları (35-45) vs Emtia sınıfları (1-34) ipucu desteği
+            const endsWithService = /hizmetleri\s*\.?$/i.test(segNorm) || segNorm.endsWith('hizmetleri') || segNorm.endsWith('danismanlik');
+            if (endsWithService && classNum >= 35) bestScore += 6;
+            if (!endsWithService && classNum <= 34 && bestScore > 0) bestScore += 3;
+
+            return bestScore;
+        }
+
+        function splitGoodsByNiceClasses(goodsText, niceClassesArray) {
+            const cleanText = (goodsText || '').trim();
+            const classNums = (niceClassesArray || [])
+                .map(c => parseInt(c, 10))
+                .filter(n => !isNaN(n) && n >= 1 && n <= 45)
+                .sort((a, b) => a - b);
+
+            if (!cleanText) return { rows: [], mode: 'empty' };
+
+            // DURUM A: Tek Sınıflı Başvuru (%100 Doğrudan Eşleşme!)
+            if (classNums.length === 1) {
+                return {
+                    rows: [{ class_number: classNums[0], class_text: cleanText }],
+                    mode: 'single'
+                };
+            }
+
+            if (classNums.length === 0) {
+                return {
+                    rows: [{ class_number: 0, class_text: cleanText }],
+                    mode: 'fallback'
+                };
+            }
+
+            // DURUM B: Çok Sınıflı Başvuru -> Cümlelere böl ve sadece adayın kendi sınıfları içinde eşleştir
+            const hasClass35 = classNums.includes(35);
+            const segments = splitSentencesPreservingRetailBlock(cleanText, hasClass35);
+
+            if (segments.length === 0) {
+                return {
+                    rows: [{ class_number: classNums[0], class_text: cleanText }],
+                    mode: 'fallback'
+                };
+            }
+
+            const grouped = new Map();
+            classNums.forEach(c => grouped.set(c, []));
+
+            let currentClassCursor = classNums[0]; // Bültende sınıflar küçükten büyüğe doğru akar
+            let matchedCount = 0;
+
+            for (const seg of segments) {
+                if (seg.forcedClass && grouped.has(seg.forcedClass)) {
+                    grouped.get(seg.forcedClass).push(seg.text);
+                    currentClassCursor = Math.max(currentClassCursor, seg.forcedClass);
+                    matchedCount++;
+                    continue;
+                }
+
+                const segNorm = normalizeForMatch(seg.text);
+                const segPrefix5 = firstNWords(segNorm, 5);
+                const segPrefix4 = firstNWords(segNorm, 4);
+                const segWords = segNorm.split(' ').filter(w => w.length >= 4);
+
+                let bestClass = null;
+                let bestScore = 0;
+
+                for (const candidateClass of classNums) {
+                    let score = scoreSegmentAgainstClass(segNorm, segPrefix5, segPrefix4, segWords, candidateClass);
+                    // Bülten sıralı aktığı için mevcut veya ileri sınıflara küçük bir sıra avantajı (+4 puan) ver
+                    if (score > 0 && candidateClass >= currentClassCursor) {
+                        score += 4;
+                    }
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestClass = candidateClass;
+                    }
+                }
+
+                if (bestClass !== null && bestScore >= 35) {
+                    grouped.get(bestClass).push(seg.text);
+                    if (bestScore >= 75 && bestClass >= currentClassCursor) {
+                        currentClassCursor = bestClass;
+                    }
+                    matchedCount++;
+                } else {
+                    // Eşleşmeyen özel yazım cümlesini akıştaki aktif sınıfa ekle
+                    grouped.get(currentClassCursor).push(seg.text);
+                }
+            }
+
+            const resultRows = [];
+            for (const [cNum, texts] of grouped.entries()) {
+                if (texts.length > 0) {
+                    resultRows.push({
+                        class_number: cNum,
+                        class_text: texts.join('\n\n')
+                    });
+                }
+            }
+
+            return {
+                rows: resultRows.length > 0 ? resultRows : [{ class_number: classNums[0], class_text: cleanText }],
+                mode: matchedCount > 0 ? 'dictionary' : 'fallback'
+            };
+        }
+
+        // =========================================================================
+        // ADIM 2: PDF GÖRSEL (JPEG BLOB) VE METİN ÇIKARMA FONKSİYONLARI
+        // =========================================================================
+        function normalizeTurkishPdfText(str) {
+            if (!str) return '';
+            return str
+                .replace(/Õ/g, 'ı').replace(/÷/g, 'ğ').replace(/ú/g, 'ş')
+                .replace(/ø/g, 'İ').replace(/à/g, 'ğ').replace(/þ/g, 'ş').replace(/ý/g, 'ı')
+                .replace(/Yay\s+[ıi]\s*n/gi, 'Yayın')
+                .replace(/Yay\s+[ıi]\s*m/gi, 'Yayım')
+                .replace(/Ba\s+ş\s*vurular\s*[ıi]/gi, 'Başvuruları')
+                .replace(/S\s+[ıi]\s*ral\s+[ıi]/gi, 'Sıralı')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function canvasToJpegBlobAsync(canvas, quality = 0.92) {
+            return new Promise((resolve) => {
+                canvas.toBlob((blob) => resolve(blob), 'image/jpeg', quality);
+            });
+        }
+
+        // Düz kelime markaları için TPE standardında (591x591) beyaz zemin üzerine siyah yazılı JPEG Blob üretir
+        async function createWordMarkJpegBlob(brandText) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 591;
+            canvas.height = 591;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, 591, 591);
+
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const clean = (brandText || 'MARKA').toLocaleUpperCase('tr-TR').trim();
+            const words = clean.split(/\s+/);
+            let lines = [];
+            let cur = '';
+
+            for (const w of words) {
+                if ((cur + ' ' + w).trim().length <= 18) {
+                    cur = (cur + ' ' + w).trim();
+                } else {
+                    if (cur) lines.push(cur);
+                    cur = w;
+                }
+            }
+            if (cur) lines.push(cur);
+            if (lines.length > 6) lines = lines.slice(0, 6);
+
+            const maxLen = Math.max(...lines.map(l => l.length), 1);
+            const fontSize = maxLen > 16 ? 34 : (maxLen > 11 ? 42 : 50);
+            ctx.font = `bold ${fontSize}px Arial, Helvetica, sans-serif`;
+
+            const lineHeight = fontSize * 1.35;
+            const startY = (591 / 2) - ((lines.length - 1) * lineHeight) / 2;
+
+            lines.forEach((line, i) => {
+                ctx.fillText(line, 591 / 2, startY + i * lineHeight, 530);
+            });
+
+            return await canvasToJpegBlobAsync(canvas, 0.90);
+        }
+
+        // PDF içindeki gömülü orijinal resmi doğrudan JPEG Blob'a çevirir
+        async function pdfImageObjToJpegBlob(imgData) {
+            if (!imgData) return null;
+            const width = imgData.width;
+            const height = imgData.height;
+            if (!width || !height || width < 28 || height < 28) return null;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, width, height);
+
+            if (imgData.bitmap) {
+                ctx.drawImage(imgData.bitmap, 0, 0);
+                const blob = await canvasToJpegBlobAsync(canvas, 0.92);
+                return { blob, width, height };
+            }
+            if (!imgData.data) return null;
+
+            const out = ctx.createImageData(width, height);
+            const src = imgData.data;
+            const dst = out.data;
+
+            if (src.length === width * height * 4) {
+                // Şeffaf pikselleri beyaz zeminle birleştir (JPEG'de siyah arka plan oluşmaması için!)
+                for (let i = 0; i < src.length; i += 4) {
+                    const alpha = src[i + 3] / 255;
+                    dst[i]     = Math.round(src[i] * alpha + 255 * (1 - alpha));
+                    dst[i + 1] = Math.round(src[i + 1] * alpha + 255 * (1 - alpha));
+                    dst[i + 2] = Math.round(src[i + 2] * alpha + 255 * (1 - alpha));
+                    dst[i + 3] = 255;
+                }
+            } else if (src.length === width * height * 3) {
+                for (let i = 0, j = 0; i < src.length; i += 3, j += 4) {
+                    dst[j] = src[i]; dst[j + 1] = src[i + 1]; dst[j + 2] = src[i + 2]; dst[j + 3] = 255;
+                }
+            } else if (src.length === width * height) {
+                for (let i = 0, j = 0; i < src.length; i++, j += 4) {
+                    dst[j] = src[i]; dst[j + 1] = src[i]; dst[j + 2] = src[i]; dst[j + 3] = 255;
+                }
+            } else {
+                return null;
+            }
+
+            ctx.putImageData(out, 0, 0);
+            const blob = await canvasToJpegBlobAsync(canvas, 0.92);
+            return { blob, width, height };
+        }
+
+        function getPageObjectAsync(page, objId) {
+            return new Promise((resolve) => {
+                let settled = false;
+                const timer = setTimeout(() => { if (!settled) { settled = true; resolve(null); } }, 1500);
+                try {
+                    page.objs.get(objId, (obj) => {
+                        if (!settled) { settled = true; clearTimeout(timer); resolve(obj || null); }
+                    });
+                } catch (e) {
+                    if (!settled) { settled = true; clearTimeout(timer); resolve(null); }
+                }
+            });
+        }
+
+        function multiplyMatrix(m1, m2) {
+            return [
+                m1[0] * m2[0] + m1[2] * m2[1],
+                m1[1] * m2[0] + m1[3] * m2[1],
+                m1[0] * m2[2] + m1[2] * m2[3],
+                m1[1] * m2[2] + m1[3] * m2[3],
+                m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+                m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+            ];
+        }
+
+        // İçindekiler sayfasından 4 hedef ilan bölümünü ve Bülten No/Tarihini bulur
+        async function detectSectionsAndMeta(pdf) {
+            let bNo = '', bDate = '';
+            for (let p = 1; p <= Math.min(6, pdf.numPages); p++) {
+                const page = await pdf.getPage(p);
+                const tc = await page.getTextContent();
+                const rawText = normalizeTurkishPdfText(tc.items.map(i => i.str).join(' '));
+                const mNo = rawText.match(/20\d{2}\/(\d{1,4})\s+Resmi Marka/i) || rawText.match(/Say[ıi]\s*(\d{1,4})/i);
+                const mDate = rawText.match(/Yay[ıi][nm] Tarihi\s*:\s*(\d{2}\.\d{2}\.\d{4})/i);
+                if (mNo && !bNo) bNo = mNo[1];
+                if (mDate && !bDate) bDate = mDate[1];
+                page.cleanup();
+            }
+
+            const tocEntries = [];
+            for (let p = 2; p <= Math.min(4, pdf.numPages); p++) {
+                const page = await pdf.getPage(p);
+                const tc = await page.getTextContent();
+                const items = tc.items.filter(i => (i.str || '').trim());
+                const rows = [];
+                items.sort((a, b) => (b.transform[5] - a.transform[5]) || (a.transform[4] - b.transform[4]));
+                for (const it of items) {
+                    const last = rows[rows.length - 1];
+                    if (last && Math.abs(last.y - it.transform[5]) <= 4) last.parts.push(it);
+                    else rows.push({ y: it.transform[5], parts: [it] });
+                }
+                const lines = rows.map(r => {
+                    r.parts.sort((a, b) => a.transform[4] - b.transform[4]);
+                    return normalizeTurkishPdfText(r.parts.map(x => x.str).join(' '));
+                });
+
+                let bufferTitle = '';
+                for (const line of lines) {
+                    if (/^İçindekiler$/i.test(line)) continue;
+                    const numMatch = line.match(/^(.*?)\.{2,}\s*(\d{1,4})$/) || line.match(/^(.*?)\s+(\d{1,4})$/);
+                    if (numMatch && parseInt(numMatch[2], 10) >= 5) {
+                        const fullTitle = normalizeTurkishPdfText((bufferTitle + ' ' + numMatch[1]).replace(/\./g, ' '));
+                        const pageNum = parseInt(numMatch[2], 10);
+                        tocEntries.push({ title: fullTitle, startPage: pageNum });
+                        bufferTitle = '';
+                    } else {
+                        bufferTitle = (bufferTitle + ' ' + line).trim();
+                    }
+                }
+                page.cleanup();
+            }
+
+            tocEntries.sort((a, b) => a.startPage - b.startPage);
+
+            const targetSections = [];
+            for (let i = 0; i < tocEntries.length; i++) {
+                const cur = tocEntries[i];
+                const next = tocEntries[i + 1];
+                const endPage = next ? (next.startPage - 1) : pdf.numPages;
+
+                if (/Başvurularının İlan Edildiği Bölüm/i.test(cur.title)) {
+                    let shortCode = 'ULUSAL';
+                    if (/Yeniden İnceleme/i.test(cur.title) && /Madrid/i.test(cur.title)) shortCode = 'YIDD_MADRID';
+                    else if (/Yeniden İnceleme/i.test(cur.title)) shortCode = 'YIDD_ULUSAL';
+                    else if (/Madrid/i.test(cur.title)) shortCode = 'MADRID';
+
+                    targetSections.push({
+                        code: shortCode,
+                        title: cur.title,
+                        startPage: cur.startPage,
+                        endPage: Math.min(endPage, pdf.numPages)
+                    });
+                }
+            }
+
+            // İçindekiler sayfası bulunamazsa tüm belgeyi güvenli modda tara
+            if (targetSections.length === 0) {
+                targetSections.push({ code: 'TAM_BULTEN', title: 'Tüm Bülten Sayfaları', startPage: 1, endPage: pdf.numPages });
+            }
+
+            return { bNo, bDate, targetSections };
+        }
+
+        async function extractPageTokens(page, pageNum) {
+            const viewport = page.getViewport({ scale: 1.0 });
+            const midX = viewport.width / 2;
+            const tc = await page.getTextContent();
+
+            let headerLineY = viewport.height - 36;
+            for (const item of tc.items) {
+                const s = (item.str || '').trim();
+                if (s.includes('________') && item.transform[5] > viewport.height - 90) {
+                    headerLineY = Math.min(headerLineY, item.transform[5]);
+                }
+            }
+
+            const rawItems = [];
+            let fullPageQuickText = '';
+
+            for (const item of tc.items) {
+                const rawStr = (item.str || '').trim();
+                if (!rawStr) continue;
+                const x = item.transform[4];
+                const y = item.transform[5];
+                const str = normalizeTurkishPdfText(rawStr);
+                if (!str) continue;
+
+                if (y >= headerLineY - 4) {
+                    if (
+                        /^_+$/.test(str) ||
+                        /Resmi Marka B[üu]lteni/i.test(str) ||
+                        /T[üu]rk Patent ve Marka Kurumu/i.test(str) ||
+                        /Yay[ıi]n Tarihi/i.test(str) ||
+                        /^\d{1,4}$/.test(str)
+                    ) {
+                        continue;
+                    }
+                }
+                if (/^_+$/.test(str)) continue;
+
+                fullPageQuickText += str + ' ';
+                rawItems.push({ col: x < midX ? 0 : 1, x, y, str });
+            }
+
+            // Bölüm başlarındaki Sıralı Liste (fihrist) sayfalarını anında atla
+            const hasInid = /\((210|540|510|511|731)\)/.test(fullPageQuickText);
+            if (!hasInid && /Sıralı Listesi/i.test(fullPageQuickText)) {
+                return { isIndexPage: true, events: [] };
+            }
+            if (!hasInid) {
+                const onlyAppNos = (fullPageQuickText.match(/\b20\d{2}\/\d{5,6}\b/g) || []).length;
+                if (onlyAppNos >= 25) return { isIndexPage: true, events: [] };
+            }
+
+            const events = [];
+            for (const col of [0, 1]) {
+                const colItems = rawItems.filter(i => i.col === col).sort((a, b) => (b.y - a.y) || (a.x - b.x));
+                const lines = [];
+                for (const item of colItems) {
+                    const last = lines[lines.length - 1];
+                    if (last && Math.abs(last.y - item.y) <= 3.8) last.items.push(item);
+                    else lines.push({ y: item.y, col, items: [item] });
+                }
+                for (const line of lines) {
+                    line.items.sort((a, b) => a.x - b.x);
+                    const lineText = normalizeTurkishPdfText(line.items.map(i => i.str).join(' '));
+                    if (/^(20\d{2}\/\d{1,4}\s+Resmi Marka Bülteni|Türk Patent ve Marka Kurumu|Yayın Tarihi\s*:\s*\d{2}\.\d{2}\.\d{4}.*)$/i.test(lineText)) continue;
+                    if (/Sıralı Listesi$/i.test(lineText)) continue;
+                    events.push({ type: 'text', page: pageNum, col, y: line.y, text: lineText });
+                }
+            }
+
+            // Gömülü orijinal logoları JPEG Blob olarak çıkar
+            const opList = await page.getOperatorList();
+            const OPS = pdfjsLib.OPS;
+            let ctm = [1, 0, 0, 1, 0, 0];
+            const ctmStack = [];
+
+            for (let i = 0; i < opList.fnArray.length; i++) {
+                const fn = opList.fnArray[i];
+                const args = opList.argsArray[i];
+
+                if (fn === OPS.save) ctmStack.push(ctm.slice());
+                else if (fn === OPS.restore) ctm = ctmStack.pop() || [1, 0, 0, 1, 0, 0];
+                else if (fn === OPS.transform) ctm = multiplyMatrix(ctm, args);
+                else if (fn === OPS.paintImageXObject || fn === OPS.paintJpegXObject) {
+                    const objId = args[0];
+                    const centerX = ctm[4] + (ctm[0] / 2);
+                    const centerY = ctm[5] + (ctm[3] / 2);
+
+                    const imgObj = await getPageObjectAsync(page, objId);
+                    const converted = await pdfImageObjToJpegBlob(imgObj);
+                    if (converted) {
+                        events.push({
+                            type: 'image',
+                            page: pageNum,
+                            col: centerX < midX ? 0 : 1,
+                            y: centerY,
+                            blob: converted.blob,
+                            width: converted.width,
+                            height: converted.height
+                        });
+                    }
+                }
+            }
+
+            events.sort((a, b) => (a.col - b.col) || (b.y - a.y));
+            return { isIndexPage: false, events };
+        }
+
+        class BulletinStreamParser {
+            constructor(sectionCode, onRecordReady) {
+                this.sectionCode = sectionCode;
+                this.onRecordReady = onRecordReady;
+                this.current = null;
+                this.state = null;
+            }
+
+            feedEvents(events) {
+                for (const ev of events) {
+                    if (ev.type === 'image') {
+                        if (this.current && this.state !== '510' && this.state !== 'removed') {
+                            if (!this.current.image || (ev.width * ev.height >= this.current.image.width * this.current.image.height)) {
+                                this.current.image = ev;
+                            }
+                        }
+                        continue;
+                    }
+
+                    const line = ev.text;
+
+                    if (line.includes('(210)')) {
+                        this.flushCurrent();
+                        this.current = {
+                            section: this.sectionCode,
+                            page: ev.page,
+                            application_no: '',
+                            intl_reg_no: '',
+                            application_date: '',
+                            holder_lines: [],
+                            brand_lines: [],
+                            nice_lines: [],
+                            goods_lines: [],
+                            image: null
+                        };
+                        this.state = '210';
+                        this.parse210And220(line);
+                        continue;
+                    }
+
+                    if (!this.current) continue;
+
+                    if (line.includes('(220)')) {
+                        this.parse210And220(line);
+                        this.state = '220';
+                        continue;
+                    }
+
+                    if (this.state === '210' || this.state === '220') {
+                        this.parse210And220(line);
+                    }
+
+                    if (line.startsWith('(731)') || line.startsWith('(732)')) {
+                        this.state = '731';
+                        const rest = line.replace(/^\(73[12]\)\s*\|?\s*/, '').trim();
+                        if (rest) this.current.holder_lines.push(rest);
+                        continue;
+                    }
+
+                    if (/^Vekil\s*:/i.test(line) || line.startsWith('(740)')) {
+                        this.state = 'agent';
+                        continue;
+                    }
+
+                    if (line.startsWith('(531)') || line.startsWith('(566)') || line.startsWith('(591)')) {
+                        this.state = 'meta_ignore';
+                        continue;
+                    }
+
+                    if (line.startsWith('(540)')) {
+                        this.state = '540';
+                        const rest = line.replace('(540)', '').trim();
+                        if (rest) this.current.brand_lines.push(rest);
+                        continue;
+                    }
+
+                    if (line.startsWith('(511)')) {
+                        this.state = '511';
+                        const rest = line.replace('(511)', '').trim();
+                        if (rest) this.current.nice_lines.push(rest);
+                        continue;
+                    }
+
+                    if (line.startsWith('(510)')) {
+                        this.state = '510';
+                        const rest = line.replace('(510)', '').trim();
+                        if (rest) this.current.goods_lines.push(rest);
+                        continue;
+                    }
+
+                    if (/^Ç[ıi]kar[ıi]lan Mal\/Hizmetler\s*:/i.test(line)) {
+                        this.state = 'removed';
+                        continue;
+                    }
+
+                    if (this.state === '731') this.current.holder_lines.push(line.replace(/^\|/, '').trim());
+                    else if (this.state === '540') {
+                        if (this.current.brand_lines.length === 0) this.current.brand_lines.push(line);
+                    }
+                    else if (this.state === '511') this.current.nice_lines.push(line);
+                    else if (this.state === '510') this.current.goods_lines.push(line);
+                }
+            }
+
+            parse210And220(line) {
+                const natMatch = line.match(/\b((?:19|20)\d{2}\/\d{4,7})\b/);
+                if (natMatch && !this.current.application_no) this.current.application_no = natMatch[1];
+
+                const cleanWithoutInid = line.replace(/\(\d{3}\)/g, ' ').replace(/\d{2}\.\d{2}\.\d{4}/g, ' ');
+                const intlMatch = cleanWithoutInid.match(/\b(\d{6,8})\b/);
+                if (intlMatch && !this.current.intl_reg_no) this.current.intl_reg_no = intlMatch[1];
+
+                const dMatch = line.match(/(\d{2}\.\d{2}\.\d{4})/);
+                if (dMatch && !this.current.application_date) this.current.application_date = dMatch[1];
+            }
+
+            flushCurrent() {
+                if (!this.current) return;
+                const raw = this.current;
+                this.current = null;
+                this.state = null;
+
+                const appNo = raw.application_no || raw.intl_reg_no;
+                if (!appNo) return;
+
+                // Sadece geçerli Nice sınıflarını (01..45) al ve sırala
+                const niceJoined = raw.nice_lines.join(' ');
+                const validClassNums = (niceJoined.match(/\b\d{1,2}\b/g) || [])
+                    .map(n => parseInt(n, 10))
+                    .filter(n => n >= 1 && n <= 45);
+                const niceClasses = Array.from(new Set(validClassNums.map(n => String(n).padStart(2, '0'))));
+
+                const goodsText = raw.goods_lines.join(' ').replace(/\s+/g, ' ').trim();
+
+                // Sadece fihrist veya şerh satırıysa kaydetme
+                if (niceClasses.length === 0 && !goodsText) return;
+
+                // Çoklu marka sahiplerini (Örn: birden fazla "1234567-AD SOYAD" satırı varsa) ayrı objeler olarak ayrıştır
+                const holders = [];
+                let currentHolder = null;
+
+                for (const hLine of raw.holder_lines) {
+                    const clientMatch = hLine.match(/^(\d{4,9})\s*-\s*(.+)$/);
+                    if (clientMatch) {
+                        if (currentHolder) holders.push(currentHolder);
+                        currentHolder = {
+                            clientNo: clientMatch[1].trim(),
+                            holderName: clientMatch[2].trim(),
+                            address: ''
+                        };
+                    } else if (currentHolder) {
+                        currentHolder.address = (currentHolder.address + ' ' + hLine).trim();
+                    } else if (hLine) {
+                        currentHolder = { clientNo: '', holderName: hLine.trim(), address: '' };
+                    }
+                }
+                if (currentHolder) holders.push(currentHolder);
+
+                const brandName = raw.brand_lines.join(' ').trim();
+
+                // DD.MM.YYYY -> YYYY-MM-DD (PostgreSQL date tipi uyumu)
+                let appDateIso = null;
+                if (raw.application_date) {
+                    const dp = raw.application_date.split('.');
+                    if (dp.length === 3) appDateIso = `${dp[2]}-${dp[1]}-${dp[0]}`;
+                }
+
+                this.onRecordReady({
+                    section: raw.section,
+                    page: raw.page,
+                    application_no: appNo,
+                    application_date: appDateIso,
+                    brand_name: brandName,
+                    holders: holders,
+                    nice_classes: niceClasses,
+                    goods_text: goodsText,
+                    embeddedBlob: raw.image ? raw.image.blob : null
+                });
+            }
+        }
+
+        // =========================================================================
+        // ADIM 3: DOĞRUDAN SUPABASE AKTARIM YÖNETİCİSİ (BATCH 25 + PARALEL JPEG UPLOAD)
+        // =========================================================================
+        let loadedPdfDoc = null;
+        let detectedSectionRanges = [];
+        let stopDirectPdfRequested = false;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadSharedLayout({ activeMenuLink: 'bulletin-scraper.html' });
+            await loadNiceClassesDictionary();
+            updateQueueStats();
+        });
 
         document.getElementById('bulletinPdfInput').addEventListener('change', async function(e) {
             const file = e.target.files[0];
             if (!file) return;
 
-            parsedApplicationNumbers.clear();
+            this.nextElementSibling.innerText = file.name;
+            document.getElementById('startDirectPdfImportBtn').disabled = true;
             document.getElementById('saveToQueueBtn').disabled = true;
             const statusText = document.getElementById('pdfProcessStatus');
-            statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-primary"></i> PDF Okunuyor...';
-            statusText.className = "form-text mt-2 text-primary font-weight-bold";
+            statusText.innerHTML = '<i class="fas fa-spinner fa-spin text-primary"></i> PDF bağlanıyor ve İçindekiler sayfasından 4 hedef bölüm okunuyor...';
+            statusText.className = "form-text mb-3 text-primary font-weight-bold";
 
             try {
                 const arrayBuffer = await file.arrayBuffer();
-                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-                let fullText = "";
+                loadedPdfDoc = await pdfjsLib.getDocument({
+                    data: arrayBuffer,
+                    disableAutoFetch: true,
+                    disableStream: false
+                }).promise;
 
-                for (let i = 1; i <= pdf.numPages; i++) {
-                    const page = await pdf.getPage(i);
-                    const textContent = await page.getTextContent();
-                    fullText += textContent.items.map(item => item.str).join(" ") + " ";
-                }
+                const meta = await detectSectionsAndMeta(loadedPdfDoc);
+                detectedSectionRanges = meta.targetSections;
 
-                const appNoRegex = /\b(20\d{2}\/\d{5,6})\b/g;
-                let match;
-                while ((match = appNoRegex.exec(fullText)) !== null) {
-                    parsedApplicationNumbers.add(match[1]);
-                }
+                if (meta.bNo) document.getElementById('extractedBulletinNo').value = meta.bNo;
+                if (meta.bDate) document.getElementById('extractedBulletinDate').value = meta.bDate;
 
-                const bulletinNoMatch = fullText.match(/(20\d{2}\/\d{1,4})\s+Resmi Marka B[uü]lteni/i);
-                const bulletinNo = bulletinNoMatch ? bulletinNoMatch[1] : "";
-                const dateMatch = fullText.match(/Yay[ıi]n Tarihi:\s*(\d{2}\.\d{2}\.\d{4})/i);
-                const bulletinDate = dateMatch ? dateMatch[1] : "";
+                let tbl = `<table class="table table-sm table-bordered mb-0 small bg-white">
+                    <thead class="thead-light"><tr><th>Bölüm</th><th>Başlık</th><th>Sayfa Aralığı</th></tr></thead><tbody>`;
+                detectedSectionRanges.forEach(s => {
+                    tbl += `<tr>
+                        <td><span class="badge badge-primary">${s.code}</span></td>
+                        <td>${s.title}</td>
+                        <td class="font-weight-bold">${s.startPage} – ${s.endPage}</td>
+                    </tr>`;
+                });
+                tbl += `</tbody></table>`;
 
-                if (bulletinNo) parsedApplicationNumbers.delete(bulletinNo);
+                document.getElementById('detectedSectionsTable').innerHTML = tbl;
+                document.getElementById('detectedSectionsBox').style.display = 'block';
 
-                document.getElementById('extractedBulletinNo').value = bulletinNo;
-                document.getElementById('extractedBulletinDate').value = bulletinDate;
-                document.getElementById('extractedCount').value = parsedApplicationNumbers.size + " Adet";
+                statusText.innerHTML = `<i class="fas fa-check-circle text-success"></i> PDF hazır (${loadedPdfDoc.numPages} sayfa, ${detectedSectionRanges.length} ilan bölümü kilitlendi). Doğrudan aktarımı başlatabilirsiniz!`;
+                statusText.className = "form-text mb-3 text-success font-weight-bold";
 
-                statusText.innerHTML = `<i class="fas fa-check-circle text-success"></i> PDF başarıyla işlendi!`;
-                statusText.className = "form-text mt-2 text-success font-weight-bold";
-                if (parsedApplicationNumbers.size > 0) document.getElementById('saveToQueueBtn').disabled = false;
-
-            } catch (error) {
-                statusText.innerHTML = '<i class="fas fa-exclamation-triangle text-danger"></i> PDF okuma hatası!';
-                statusText.className = "form-text mt-2 text-danger font-weight-bold";
+                document.getElementById('startDirectPdfImportBtn').disabled = false;
+                document.getElementById('saveToQueueBtn').disabled = false;
+            } catch (err) {
+                console.error(err);
+                statusText.innerHTML = '<i class="fas fa-exclamation-triangle text-danger"></i> PDF okuma hatası: ' + err.message;
+                statusText.className = "form-text mb-3 text-danger font-weight-bold";
             }
         });
 
-        document.getElementById('saveToQueueBtn').addEventListener('click', async function() {
-            const bulletinNo = document.getElementById('extractedBulletinNo').value.trim();
+        // 25'lik marka paketini: 1) JPEG'leri paralel yükler, 2) Kayıtları ve sınıflandırılmış eşyaları topluca yazar
+        async function flushBatchToSupabase(batchItems, bulletinNo, stats) {
+            if (!batchItems || batchItems.length === 0) return;
+
+            // 1. Görselleri 6'lı paralel gruplar halinde JPEG olarak yükle (Hem logo hem düz yazı markaları!)
+            const UPLOAD_CONCURRENCY = 15;
+            for (let i = 0; i < batchItems.length; i += UPLOAD_CONCURRENCY) {
+                const slice = batchItems.slice(i, i + UPLOAD_CONCURRENCY);
+                await Promise.all(slice.map(async (item) => {
+                    const recordId = `${bulletinNo}_${item.application_no}`.replace(/\//g, '');
+                    item.recordId = recordId;
+
+                    let jpegBlob = item.embeddedBlob;
+                    if (jpegBlob) {
+                        stats.logoCount++;
+                    } else {
+                        jpegBlob = await createWordMarkJpegBlob(item.brand_name || item.application_no);
+                        stats.wordJpegCount++;
+                    }
+                    // Bellek sızıntısını önlemek için blob referansını yükleme sonrası hemen bırakacağız
+                    const fileName = `bulletins/${recordId}.jpg`;
+                    let uploadedUrl = null;
+
+                    for (let attempt = 1; attempt <= 2; attempt++) {
+                        const { error: upErr } = await supabase.storage
+                            .from('brand_images')
+                            .upload(fileName, jpegBlob, { contentType: 'image/jpeg', upsert: true });
+                        if (!upErr) {
+                            const { data: pub } = supabase.storage.from('brand_images').getPublicUrl(fileName);
+                            uploadedUrl = pub.publicUrl;
+                            break;
+                        }
+                    }
+                    item.uploadedImageUrl = uploadedUrl;
+                    item.embeddedBlob = null;
+                }));
+            }
+
+            // 2. Aynı pakette mükerrer id varsa sonuncuyu tut
+            const uniqueRecordsMap = new Map();
+            const allGoodsToInsert = [];
+
+            for (const item of batchItems) {
+                uniqueRecordsMap.set(item.recordId, {
+                    id: item.recordId,
+                    bulletin_id: bulletinNo,
+                    application_number: item.application_no,
+                    application_date: item.application_date,
+                    brand_name: item.brand_name || null,
+                    nice_classes: item.nice_classes,
+                    holders: item.holders,
+                    image_url: item.uploadedImageUrl,
+                    source: `PDF_${item.section}`
+                });
+
+                const splitResult = splitGoodsByNiceClasses(item.goods_text, item.nice_classes);
+                if (splitResult.mode === 'single') stats.singleClassCount++;
+                else if (splitResult.mode === 'dictionary') stats.dictSplitCount++;
+                else stats.fallbackCount++;
+
+                for (const gRow of splitResult.rows) {
+                    allGoodsToInsert.push({
+                        id: crypto.randomUUID(),
+                        bulletin_record_id: item.recordId,
+                        class_number: gRow.class_number,
+                        class_text: gRow.class_text
+                    });
+                }
+            }
+
+            const recordsPayload = Array.from(uniqueRecordsMap.values());
+            const recordIds = recordsPayload.map(r => r.id);
+
+            // 3. trademark_bulletin_records toplu Upsert
+            const { error: recErr } = await supabase
+                .from('trademark_bulletin_records')
+                .upsert(recordsPayload, { onConflict: 'id' });
+            if (recErr) throw new Error('Kayıt yazma hatası: ' + recErr.message);
+
+            // 4. trademark_bulletin_goods eskiyi sil ve yeniyi toplu ekle
+            await supabase.from('trademark_bulletin_goods').delete().in('bulletin_record_id', recordIds);
+
+            if (allGoodsToInsert.length > 0) {
+                const { error: goodsErr } = await supabase
+                    .from('trademark_bulletin_goods')
+                    .insert(allGoodsToInsert);
+                if (goodsErr) throw new Error('Eşya listesi yazma hatası: ' + goodsErr.message);
+            }
+
+            stats.totalSaved += recordsPayload.length;
+        }
+
+        // Belirtilen bültende halihazırda kayıtlı olan tüm marka ID'lerini çeker
+        async function fetchExistingRecordIdsForBulletin(bulletinNo) {
+            const existingIds = new Set();
+            let from = 0;
+            const pageSize = 1000;
+
+            while (true) {
+                const { data, error } = await supabase
+                    .from('trademark_bulletin_records')
+                    .select('id')
+                    .eq('bulletin_id', bulletinNo)
+                    .range(from, from + pageSize - 1);
+
+                if (error) throw error;
+                if (!data || data.length === 0) break;
+
+                data.forEach(row => existingIds.add(row.id));
+                if (data.length < pageSize) break;
+                from += pageSize;
+            }
+            return existingIds;
+        }
+
+        document.getElementById('startDirectPdfImportBtn').addEventListener('click', async () => {
+            if (!loadedPdfDoc || detectedSectionRanges.length === 0) return;
+
+            const rawBulletinNo = document.getElementById('extractedBulletinNo').value.trim();
+            const bulletinNo = rawBulletinNo.includes('/') ? rawBulletinNo.split('/').pop().trim() : rawBulletinNo;
             const bulletinDate = document.getElementById('extractedBulletinDate').value.trim();
-            const btn = this;
-            const feedbackInfo = document.getElementById('saveResultFeedback');
+            const resumePage = parseInt(document.getElementById('resumeFromPageInput').value, 10) || 0;
+            const skipExisting = document.getElementById('skipExistingCheckbox') ? document.getElementById('skipExistingCheckbox').checked : true;
 
-            if (!bulletinNo) { alert("Bülten no eksik!"); return; }
+            if (!bulletinNo) {
+                Swal.fire('Eksik Bilgi', 'Lütfen Bülten No alanını kontrol edin (Örn: 2026/504).', 'warning');
+                return;
+            }
 
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Kaydediliyor...';
-            feedbackInfo.innerHTML = '<span class="text-primary">Sistem hazırlanıyor...</span>';
+            stopDirectPdfRequested = false;
+            document.getElementById('startDirectPdfImportBtn').style.display = 'none';
+            document.getElementById('stopDirectPdfImportBtn').style.display = 'inline-block';
+            document.getElementById('pdfDirectProgressArea').style.display = 'block';
+            const feedbackEl = document.getElementById('saveResultFeedback');
+            feedbackEl.innerHTML = '';
+
+            const stats = {
+                totalSaved: 0,
+                skippedExisting: 0,
+                logoCount: 0,
+                wordJpegCount: 0,
+                singleClassCount: 0,
+                dictSplitCount: 0,
+                fallbackCount: 0
+            };
+
+            const t0 = performance.now();
+            const BATCH_SIZE = 100;
+            let pendingBatch = [];
 
             try {
+                // 0. Zaten aktarılmış markaları kontrol için hafızaya çek
+                let existingIdsSet = new Set();
+                if (skipExisting) {
+                    document.getElementById('pdfLiveSectionText').innerText = `🔍 Bu bültendeki mevcut kayıtlar kontrol ediliyor...`;
+                    existingIdsSet = await fetchExistingRecordIdsForBulletin(bulletinNo);
+                }
+
+                // 1. Ana bülten kaydını oluştur/güncelle
                 let bDateIso = null;
                 if (bulletinDate) {
                     const parts = bulletinDate.split('.');
                     if (parts.length === 3) bDateIso = `${parts[2]}-${parts[1]}-${parts[0]}`;
                 }
                 await supabase.from('trademark_bulletins').upsert({
-                    id: bulletinNo.replace('/', ''),
+                    id: bulletinNo.replace(/\//g, ''),
                     bulletin_no: bulletinNo,
                     bulletin_date: bDateIso,
                     type: 'marka'
                 });
 
-                const appNumbersArray = Array.from(parsedApplicationNumbers);
-                const existingSet = new Set();
-                const selectChunkSize = 500;
-                
-                for (let i = 0; i < appNumbersArray.length; i += selectChunkSize) {
-                    const chunk = appNumbersArray.slice(i, i + selectChunkSize);
-                    const { data: chunkRecords, error: fetchError } = await supabase
-                        .from('bulletin_fetch_queue')
-                        .select('application_number')
-                        .eq('bulletin_no', bulletinNo)
-                        .in('application_number', chunk);
-                    if (fetchError) throw fetchError;
-                    chunkRecords.forEach(r => existingSet.add(r.application_number));
-                }
-                
-                const newRecordsToInsert = appNumbersArray
-                    .filter(appNo => !existingSet.has(appNo))
-                    .map(appNo => ({
-                        application_number: appNo,
-                        bulletin_no: bulletinNo,
-                        status: 'pending'
-                    }));
+                const totalTargetPages = detectedSectionRanges.reduce((acc, s) => acc + (s.endPage - s.startPage + 1), 0);
+                let processedPages = 0;
 
-                const duplicateCount = existingSet.size;
+                // 2. Seçilen 4 İlan Bölümünü Sırayla Tara
+                for (const sec of detectedSectionRanges) {
+                    if (stopDirectPdfRequested) break;
 
-                if (newRecordsToInsert.length === 0) {
-                    feedbackInfo.innerHTML = `<span class="text-warning"><i class="fas fa-exclamation-triangle"></i> Tüm kayıtlar (${duplicateCount} adet) zaten bu bülten için kuyrukta mevcut! Yeni kayıt eklenmedi.</span>`;
-                    btn.innerHTML = 'Kuyruğa Kaydet';
-                    return;
-                }
+                    const parser = new BulletinStreamParser(sec.code, (rec) => {
+                        const candidateId = `${bulletinNo}_${rec.application_no}`.replace(/\//g, '');
+                        
+                        // KORUMA KİLİDİ: Bu marka bu bültende zaten varsa görseli/veriyi tekrar yükleme, atla!
+                        if (skipExisting && existingIdsSet.has(candidateId)) {
+                            rec.embeddedBlob = null;
+                            stats.skippedExisting++;
+                            return;
+                        }
 
-                feedbackInfo.innerHTML = `<span class="text-info">${newRecordsToInsert.length} yeni kayıt yazılıyor...</span>`;
-                const chunkSize = 1000;
-                
-                for (let i = 0; i < newRecordsToInsert.length; i += chunkSize) {
-                    const chunk = newRecordsToInsert.slice(i, i + chunkSize);
-                    const { error: insertError } = await supabase.from('bulletin_fetch_queue').upsert(chunk, { 
-                        onConflict: 'application_number, bulletin_no', 
-                        ignoreDuplicates: true 
+                        existingIdsSet.add(candidateId);
+                        pendingBatch.push(rec);
                     });
-                    if (insertError) throw insertError;
+
+                    for (let p = sec.startPage; p <= sec.endPage; p++) {
+                        if (stopDirectPdfRequested) break;
+
+                        if (resumePage > 0 && p < resumePage) {
+                            processedPages++;
+                            continue;
+                        }
+
+                        const page = await loadedPdfDoc.getPage(p);
+                        const { isIndexPage, events } = await extractPageTokens(page, p);
+                        if (!isIndexPage) {
+                            parser.feedEvents(events);
+                        }
+                        page.cleanup();
+                        processedPages++;
+
+                        if (pendingBatch.length >= BATCH_SIZE) {
+                            const toFlush = pendingBatch.splice(0, pendingBatch.length);
+                            await flushBatchToSupabase(toFlush, bulletinNo, stats);
+                        }
+
+                        const pct = Math.min(100, Math.round((processedPages / totalTargetPages) * 100));
+                        const bar = document.getElementById('pdfDirectProgressBar');
+                        bar.style.width = `${pct}%`;
+                        bar.innerText = `%${pct}`;
+
+                        document.getElementById('pdfLiveSectionText').innerText = `[${sec.code}] Sayfa ${p} / ${sec.endPage} ${isIndexPage ? '(Fihrist Atlandı)' : ''}`;
+                        document.getElementById('pdfLiveCountsText').innerText = `Yeni: ${stats.totalSaved} | Atlanan (Mevcut): ${stats.skippedExisting} | Logo: ${stats.logoCount} | Kelime: ${stats.wordJpegCount}`;
+                        document.getElementById('pdfClassSplitStats').innerText = `Tek Sınıf: ${stats.singleClassCount} | Sözlükle Bölünen: ${stats.dictSplitCount} | Genel: ${stats.fallbackCount}`;
+                        document.getElementById('pdfElapsedText').innerText = `Süre: ${Math.round((performance.now() - t0) / 1000)} sn`;
+
+                        if (p % 15 === 0) await new Promise(r => setTimeout(r, 0));
+                    }
+
+                    parser.flushCurrent();
+                    if (pendingBatch.length > 0 && !stopDirectPdfRequested) {
+                        const toFlush = pendingBatch.splice(0, pendingBatch.length);
+                        await flushBatchToSupabase(toFlush, bulletinNo, stats);
+                    }
                 }
 
-                let successMessage = `<i class="fas fa-check-circle"></i> ${newRecordsToInsert.length} başvuru başarıyla kuyruğa eklendi.`;
-                if (duplicateCount > 0) {
-                    successMessage += ` <br><small class="text-secondary"><i class="fas fa-info-circle"></i> <b>${duplicateCount} adet</b> kayıt mükerrer olduğu için atlandı.</small>`;
+                if (pendingBatch.length > 0) {
+                    const toFlush = pendingBatch.splice(0, pendingBatch.length);
+                    await flushBatchToSupabase(toFlush, bulletinNo, stats);
                 }
-                
-                feedbackInfo.innerHTML = `<span class="text-success">${successMessage}</span>`;
-                btn.innerHTML = '<i class="fas fa-check"></i> Bitti';
-                parsedApplicationNumbers.clear();
-                updateQueueStats(); 
 
-            } catch (error) {
-                feedbackInfo.innerHTML = `<span class="text-danger">Hata: ${error.message}</span>`;
+                const totalSec = Math.round((performance.now() - t0) / 1000);
+                if (stopDirectPdfRequested) {
+                    feedbackEl.innerHTML = `<span class="text-warning"><i class="fas fa-pause-circle"></i> Durduruldu. Yeni Aktarılan: <b>${stats.totalSaved}</b> | Atlanan Mevcut: <b>${stats.skippedExisting}</b></span>`;
+                } else {
+                    const bar = document.getElementById('pdfDirectProgressBar');
+                    bar.style.width = '100%';
+                    bar.innerText = '%100';
+                    bar.classList.remove('bg-primary');
+                    bar.classList.add('bg-success');
+                    feedbackEl.innerHTML = `<span class="text-success"><i class="fas fa-check-circle"></i> Bitti! <b>${stats.totalSaved}</b> yeni marka eklendi, zaten var olan <b>${stats.skippedExisting}</b> marka korundu (${totalSec} sn).</span>`;
+                    Swal.fire('Aktarım Tamamlandı!', `${stats.totalSaved} yeni marka aktarıldı, daha önce aktarılmış ${stats.skippedExisting} kayıt korundu.`, 'success');
+                }
+            } catch (err) {
+                console.error(err);
+                feedbackEl.innerHTML = `<span class="text-danger"><i class="fas fa-exclamation-circle"></i> Hata: ${err.message}</span>`;
+            } finally {
+                document.getElementById('stopDirectPdfImportBtn').style.display = 'none';
+                document.getElementById('startDirectPdfImportBtn').style.display = 'inline-block';
+            }
+        });
+        
+        document.getElementById('stopDirectPdfImportBtn').addEventListener('click', () => {
+            stopDirectPdfRequested = true;
+            document.getElementById('pdfLiveSectionText').innerText = 'Durduruluyor (Mevcut 25\'lik paket tamamlanıyor)...';
+        });
+
+        // YEDEK: Sadece Başvuru Numaralarını Eski Kuyruğa Atma Butonu
+        document.getElementById('saveToQueueBtn').addEventListener('click', async function() {
+            if (!loadedPdfDoc || detectedSectionRanges.length === 0) return;
+            const rawBulletinNo = document.getElementById('extractedBulletinNo').value.trim();
+            const bulletinNo = rawBulletinNo.includes('/') ? rawBulletinNo.split('/').pop().trim() : rawBulletinNo;
+            const bulletinDate = document.getElementById('extractedBulletinDate').value.trim();
+            const btn = this;
+            const feedbackInfo = document.getElementById('saveResultFeedback');
+            if (!bulletinNo) { alert("Bülten no eksik!"); return; }
+
+            btn.disabled = true;
+            feedbackInfo.innerHTML = '<span class="text-primary"><i class="fas fa-spinner fa-spin"></i> Başvuru numaraları taranıyor...</span>';
+
+            try {
+                const appSet = new Set();
+                const appNoRegex = /\b((?:19|20)\d{2}\/\d{5,6})\b/g;
+                for (const sec of detectedSectionRanges) {
+                    for (let p = sec.startPage; p <= sec.endPage; p++) {
+                        const page = await loadedPdfDoc.getPage(p);
+                        const tc = await page.getTextContent();
+                        const txt = tc.items.map(i => i.str).join(' ');
+                        let m;
+                        while ((m = appNoRegex.exec(txt)) !== null) {
+                            if (m[1] !== bulletinNo) appSet.add(m[1]);
+                        }
+                        page.cleanup();
+                    }
+                }
+
+                let bDateIso = null;
+                if (bulletinDate) {
+                    const parts = bulletinDate.split('.');
+                    if (parts.length === 3) bDateIso = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                }
+                await supabase.from('trademark_bulletins').upsert({
+                    id: bulletinNo.replace(/\//g, ''),
+                    bulletin_no: bulletinNo,
+                    bulletin_date: bDateIso,
+                    type: 'marka'
+                });
+
+                const rows = Array.from(appSet).map(appNo => ({
+                    application_number: appNo,
+                    bulletin_no: bulletinNo,
+                    status: 'pending'
+                }));
+
+                for (let i = 0; i < rows.length; i += 1000) {
+                    const chunk = rows.slice(i, i + 1000);
+                    const { error } = await supabase.from('bulletin_fetch_queue').upsert(chunk, {
+                        onConflict: 'application_number, bulletin_no',
+                        ignoreDuplicates: true
+                    });
+                    if (error) throw error;
+                }
+
+                feedbackInfo.innerHTML = `<span class="text-success"><i class="fas fa-check-circle"></i> ${rows.length} başvuru API kuyruğuna eklendi.</span>`;
+                updateQueueStats();
+            } catch (err) {
+                feedbackInfo.innerHTML = `<span class="text-danger">Hata: ${err.message}</span>`;
+            } finally {
                 btn.disabled = false;
-                btn.innerHTML = 'Tekrar Dene';
             }
         });
 
-// --- BÖLÜM 2: OTOMATİK TAZELEMELİ GÜVENLİ TEK-IP MODU (ELLE F5 GEREKTİRMEZ) ---
+        // =========================================================================
+        // BÖLÜM 2: OTOMATİK TAZELEMELİ GÜVENLİ TEK-IP API BOTU (YEDEK MOTOR)
+        // =========================================================================
         let botIsRunning = false;
         let isCoolingDown = false;
-        
         let sessionTotalTasks = 0; 
         let sessionCompletedTasks = 0;
         
-        const CONCURRENCY_LIMIT = 1;      // Tek sıralı kanal (reCAPTCHA çakışmasını sıfırlar)
-        let dynamicGapMs = 3350;          // İstekler arası ~3.35 sn
-        const AUTO_REFRESH_EVERY = 16;    // 21 sınırına çarpmadan her 16 kayıtta bir otomatik TPE F5!
+        const CONCURRENCY_LIMIT = 1;
+        let dynamicGapMs = 3350;
+        const AUTO_REFRESH_EVERY = 16;
         let sinceLastRefresh = 0;
         let consecutiveAutoReloadFails = 0;
         let nextLaunchTime = 0;
@@ -357,43 +1427,34 @@
 
         function reloadTpeTabAsync() {
             return new Promise((resolve) => {
-                sendMessageToExtension({ type: 'RELOAD_TPE_TAB' }, (res) => {
-                    resolve(res && res.success);
-                });
+                sendMessageToExtension({ type: 'RELOAD_TPE_TAB' }, (res) => resolve(res && res.success));
             });
         }
 
         async function waitLaunchSlot() {
             const now = Date.now();
-            const jitter = Math.floor(Math.random() * 400) - 200; // ±200ms doğal insan sapması
+            const jitter = Math.floor(Math.random() * 400) - 200;
             const currentGap = Math.max(3000, dynamicGapMs + jitter);
             const scheduled = Math.max(now, nextLaunchTime);
             nextLaunchTime = scheduled + currentGap;
             const waitMs = scheduled - now;
-            if (waitMs > 0) {
-                await sleep(waitMs);
-            }
+            if (waitMs > 0) await sleep(waitMs);
         }
 
-        // Her 16 kayıtta bir reCAPTCHA puanı düşmeden sekmeyi otomatik tazeler
         async function proactiveTabRefresh() {
             if (isCoolingDown || !botIsRunning) return;
             isCoolingDown = true;
-
             const actionEl = document.getElementById('currentActionText');
             actionEl.className = "font-weight-bold text-info";
-            actionEl.innerText = `🔄 16 Kayıt Tamamlandı — reCAPTCHA anahtarı otomatik tazeleniyor...`;
-
+            actionEl.innerText = `🔄 16 Kayıt Tamamlandı — reCAPTCHA anahtarı tazeleniyor...`;
             await reloadTpeTabAsync();
-            await sleep(2500); // Sayfanın ve reCAPTCHA'nın tam oturması için 2.5 sn pay
-
+            await sleep(2500);
             sinceLastRefresh = 0;
             nextLaunchTime = Date.now();
             isCoolingDown = false;
-
             if (botIsRunning) {
                 actionEl.className = "font-weight-bold text-success";
-                actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+                actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede...`;
                 processNextItem();
             }
         }
@@ -401,19 +1462,13 @@
         async function handleLimitPause(reasonText) {
             if (isCoolingDown || !botIsRunning) return;
             isCoolingDown = true;
-
             const actionEl = document.getElementById('currentActionText');
 
             let waitTicks = 0;
-            while (activeRequests > 0 && waitTicks < 50) {
-                await sleep(100);
-                waitTicks++;
-            }
+            while (activeRequests > 0 && waitTicks < 50) { await sleep(100); waitTicks++; }
 
             if (reasonText.includes("reCAPTCHA")) {
                 consecutiveAutoReloadFails++;
-
-                // Üst üste 3 kez otomatik F5'e rağmen reCAPTCHA geçilmezse ancak o zaman kullanıcıya haber ver
                 if (consecutiveAutoReloadFails >= 3) {
                     isCoolingDown = false;
                     botIsRunning = false;
@@ -422,53 +1477,43 @@
                     document.getElementById('startBotBtn').innerHTML = '<i class="fas fa-play mr-2"></i>Devam Et';
                     document.getElementById('sessionAlert').style.display = 'block';
                     actionEl.className = "font-weight-bold text-danger";
-                    actionEl.innerText = "⚠️ TPE Sekmesini ayrı bir pencerede görünür bırakıp 1 kez arama yapın ve Devam Et'e basın.";
+                    actionEl.innerText = "⚠️ TPE Sekmesini görünür bırakıp 1 arama yapın ve Devam Et'e basın.";
                     updateQueueStats();
                     return;
                 }
-
-                // DURMA! Otomatik F5 at, 12 sn dinlen ve kendi kendine devam et!
                 actionEl.className = "font-weight-bold text-warning";
-                actionEl.innerText = `🔄 reCAPTCHA Puanı Tazeleme (${consecutiveAutoReloadFails}/3) — TPE sekmesi otomatik yenileniyor...`;
+                actionEl.innerText = `🔄 reCAPTCHA Tazeleme (${consecutiveAutoReloadFails}/3)...`;
                 await reloadTpeTabAsync();
-
                 for (let s = 12; s > 0; s--) {
                     if (!botIsRunning) { isCoolingDown = false; return; }
-                    actionEl.innerText = `🔄 Oturum yenilendi, güvenli devam için bekleniyor: ${s} sn...`;
+                    actionEl.innerText = `🔄 Oturum yenilendi, bekleniyor: ${s} sn...`;
                     await sleep(1000);
                 }
-
                 sinceLastRefresh = 0;
                 nextLaunchTime = Date.now();
                 isCoolingDown = false;
-
                 if (botIsRunning) {
                     actionEl.className = "font-weight-bold text-success";
-                    actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+                    actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede...`;
                     processNextItem();
                 }
                 return;
             }
 
-            // TPE 20 İstek Kotası
             dynamicGapMs = Math.min(4000, dynamicGapMs + 150);
-            const waitSec = 35;
-
             actionEl.className = "font-weight-bold text-warning";
-            for (let s = waitSec; s > 0; s--) {
+            for (let s = 35; s > 0; s--) {
                 if (!botIsRunning) { isCoolingDown = false; return; }
-                actionEl.innerText = `⏳ TPE Kota Molası (${s} sn) — Yeni tempo: ${(dynamicGapMs / 1000).toFixed(2)} sn/kayıt...`;
+                actionEl.innerText = `⏳ TPE Kota Molası (${s} sn)...`;
                 await sleep(1000);
             }
-
             await reloadTpeTabAsync();
             sinceLastRefresh = 0;
             nextLaunchTime = Date.now();
             isCoolingDown = false;
-
             if (botIsRunning) {
                 actionEl.className = "font-weight-bold text-success";
-                actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+                actionEl.innerText = `🟢 Güvenli Otomatik Akış Devrede...`;
                 processNextItem();
             }
         }
@@ -477,121 +1522,73 @@
             const { count: pendingCount } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'pending');
             const { count: errorCount } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'error');
 
-            const elPending = document.getElementById('qPending');
-            const elCompleted = document.getElementById('qCompleted');
-            const elError = document.getElementById('qError');
-
-            if (elPending) elPending.innerText = `Bekleyen: ${pendingCount || 0}`;
-            if (elCompleted) elCompleted.innerText = `Oturumda Biten: ${sessionCompletedTasks}`;
-            if (elError) elError.innerText = `Hatalı: ${errorCount || 0}`;
+            document.getElementById('qPending').innerText = `Bekleyen: ${pendingCount || 0}`;
+            document.getElementById('qCompleted').innerText = `Biten: ${sessionCompletedTasks}`;
+            document.getElementById('qError').innerText = `Hatalı: ${errorCount || 0}`;
 
             const elProgress = document.getElementById('queueProgressBar');
-            if (elProgress) {
-                if (sessionTotalTasks > 0) {
-                    let percent = Math.round((sessionCompletedTasks / sessionTotalTasks) * 100);
-                    if (percent > 100) percent = 100;
-                    elProgress.style.width = `${percent}%`;
-                    elProgress.innerText = `%${percent}`;
-                    elProgress.classList.toggle('bg-success', percent === 100);
-                    elProgress.classList.toggle('bg-primary', percent !== 100);
-                } else {
-                    elProgress.style.width = `0%`;
-                    elProgress.innerText = `%0`;
-                }
+            if (sessionTotalTasks > 0) {
+                let percent = Math.min(100, Math.round((sessionCompletedTasks / sessionTotalTasks) * 100));
+                elProgress.style.width = `${percent}%`;
+                elProgress.innerText = `%${percent}`;
+            } else {
+                elProgress.style.width = `0%`;
+                elProgress.innerText = `%0`;
             }
         }
 
-        const elErrorBadge = document.getElementById('qError');
-        if (elErrorBadge) {
-            elErrorBadge.addEventListener('click', async () => {
-                const { data: errorItems, error } = await supabase
-                    .from('bulletin_fetch_queue')
-                    .select('application_number, error_message')
-                    .eq('status', 'error')
-                    .limit(100);
-                    
-                if (error || !errorItems || errorItems.length === 0) {
-                    Swal.fire('Bilgi', 'Şu an gösterilecek bir hata kaydı bulunmuyor.', 'info');
-                    return;
-                }
-
-                let tableHtml = `<table class="table table-sm table-hover text-left" style="font-size: 0.9rem;">
-                    <thead class="bg-light"><tr><th>Başvuru No</th><th>Hata Sebebi / Log</th></tr></thead><tbody>`;
-                errorItems.forEach(item => {
-                    tableHtml += `<tr>
-                        <td class="font-weight-bold text-dark">${item.application_number}</td>
-                        <td class="text-danger">${item.error_message || 'Bilinmeyen Hata'}</td>
-                    </tr>`;
-                });
-                tableHtml += `</tbody></table>`;
-
-                Swal.fire({
-                    title: 'Hata Veren Kayıtlar',
-                    html: `<div style="max-height: 350px; overflow-y: auto; border: 1px solid #eee; border-radius: 5px;">${tableHtml}</div>`,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#1cc88a',
-                    confirmButtonText: '<i class="fas fa-redo mr-1"></i> Hepsini Tekrar Kuyruğa Al',
-                    cancelButtonText: 'Kapat',
-                    width: '700px'
-                }).then(async (result) => {
-                    if (result.isConfirmed) {
-                        Swal.fire({ title: 'İşleniyor...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
-                        await supabase.from('bulletin_fetch_queue').update({ status: 'pending', error_message: null }).eq('status', 'error');
-                        Swal.fire('Başarılı!', 'Hatalı kayıtlar tekrar kuyruğa alındı.', 'success');
-                        updateQueueStats();
-                    }
-                });
+        document.getElementById('qError').addEventListener('click', async () => {
+            const { data: errorItems } = await supabase.from('bulletin_fetch_queue').select('application_number, error_message').eq('status', 'error').limit(100);
+            if (!errorItems || errorItems.length === 0) {
+                Swal.fire('Bilgi', 'Hata kaydı bulunmuyor.', 'info');
+                return;
+            }
+            let tableHtml = `<table class="table table-sm text-left small"><thead class="bg-light"><tr><th>Başvuru No</th><th>Hata</th></tr></thead><tbody>`;
+            errorItems.forEach(item => {
+                tableHtml += `<tr><td class="font-weight-bold">${item.application_number}</td><td class="text-danger">${item.error_message || '-'}</td></tr>`;
             });
-        }    
-        
-        const addManualBtn = document.getElementById('addManualAppNoBtn');
-        if (addManualBtn) {
-            addManualBtn.addEventListener('click', async () => {
-                const bulletinNo = document.getElementById('manualBulletinNo').value.trim();
-                const appNo = document.getElementById('manualAppNoInput').value.trim();
-                if (!bulletinNo || !appNo) {
-                    alert('Lütfen hem bülten numarasını hem de başvuru numarasını giriniz!');
-                    return;
-                }
-                
-                const originalHtml = addManualBtn.innerHTML;
-                addManualBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Bekleyin...';
-                addManualBtn.disabled = true;
-                try {
-                    await supabase.from('trademark_bulletins').upsert({ id: bulletinNo.replace('/', ''), bulletin_no: bulletinNo, type: 'marka' }, { onConflict: 'id', ignoreDuplicates: true });
-                    const { error: queueError } = await supabase.from('bulletin_fetch_queue').upsert({ application_number: appNo, bulletin_no: bulletinNo, status: 'pending' }, { onConflict: 'application_number, bulletin_no', ignoreDuplicates: true });
-                    if (queueError) throw queueError;
-                    alert(`${appNo} numaralı başvuru ${bulletinNo} bülten kuyruğuna eklendi!`);
-                    document.getElementById('manualAppNoInput').value = ''; 
+            tableHtml += `</tbody></table>`;
+            Swal.fire({
+                title: 'Hata Veren Kayıtlar',
+                html: `<div style="max-height:320px;overflow-y:auto;">${tableHtml}</div>`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Hepsini Tekrar Kuyruğa Al',
+                cancelButtonText: 'Kapat'
+            }).then(async (res) => {
+                if (res.isConfirmed) {
+                    await supabase.from('bulletin_fetch_queue').update({ status: 'pending', error_message: null }).eq('status', 'error');
                     updateQueueStats();
-                } catch (err) {
-                    alert("Veritabanı hatası oluştu: " + err.message);
-                } finally {
-                    addManualBtn.innerHTML = originalHtml;
-                    addManualBtn.disabled = false;
                 }
             });
-        }
+        });
+
+        document.getElementById('addManualAppNoBtn').addEventListener('click', async function() {
+            const bulletinNo = document.getElementById('manualBulletinNo').value.trim();
+            const appNo = document.getElementById('manualAppNoInput').value.trim();
+            if (!bulletinNo || !appNo) { alert('Bülten no ve başvuru no giriniz!'); return; }
+            this.disabled = true;
+            try {
+                await supabase.from('trademark_bulletins').upsert({ id: bulletinNo.replace(/\//g, ''), bulletin_no: bulletinNo, type: 'marka' }, { onConflict: 'id', ignoreDuplicates: true });
+                const { error } = await supabase.from('bulletin_fetch_queue').upsert({ application_number: appNo, bulletin_no: bulletinNo, status: 'pending' }, { onConflict: 'application_number, bulletin_no', ignoreDuplicates: true });
+                if (error) throw error;
+                document.getElementById('manualAppNoInput').value = '';
+                updateQueueStats();
+            } catch (err) {
+                alert("Hata: " + err.message);
+            } finally {
+                this.disabled = false;
+            }
+        });
 
         document.getElementById('startBotBtn').addEventListener('click', async () => {
-            if (!EXTENSION_IDS || EXTENSION_IDS.length === 0) {
-                alert("Lütfen koddaki EXTENSION_IDS dizisine eklenti kimliklerinizi yazın!");
-                return;
-            }
-
             if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
-                alert("Bağlantı Hatası: Chrome Eklentisi ile iletişim kurulamıyor!");
+                alert("Chrome Eklentisi ile iletişim kurulamıyor!");
                 return;
             }
-
             await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('status', 'processing');
-
             const { count: currentPending } = await supabase.from('bulletin_fetch_queue').select('*', { count: 'exact', head: true }).eq('status', 'pending');
-            if (!currentPending || currentPending === 0) {
-                alert("Kuyrukta bekleyen işlem yok!");
-                return;
-            }
+            if (!currentPending) { alert("Kuyrukta bekleyen işlem yok!"); return; }
 
             sessionTotalTasks = currentPending;
             sessionCompletedTasks = 0;
@@ -599,14 +1596,13 @@
             consecutiveAutoReloadFails = 0;
             nextLaunchTime = Date.now();
             isCoolingDown = false;
-
             botIsRunning = true;
+
             document.getElementById('startBotBtn').style.display = 'none';
             document.getElementById('stopBotBtn').style.display = 'block';
             document.getElementById('sessionAlert').style.display = 'none';
-            document.getElementById('currentActionText').innerText = `🟢 Güvenli Otomatik Akış Devrede (Sıfır Müdahale)...`;
+            document.getElementById('currentActionText').innerText = `🟢 Güvenli Otomatik Akış Devrede...`;
             document.getElementById('currentActionText').className = "font-weight-bold text-success";
-            
             await updateQueueStats();
             processNextItem();
         });
@@ -616,15 +1612,12 @@
             isCoolingDown = false;
             document.getElementById('stopBotBtn').style.display = 'none';
             document.getElementById('startBotBtn').style.display = 'block';
-            document.getElementById('startBotBtn').innerHTML = '<i class="fas fa-play mr-2"></i>Devam Et';
             document.getElementById('currentActionText').innerText = "Robot Durduruldu.";
             document.getElementById('currentActionText').className = "font-weight-bold text-danger";
         });
 
         async function processNextItem() {
-            if (!botIsRunning || isCoolingDown) return;
-            if (activeRequests >= CONCURRENCY_LIMIT) return;
-            if (isFetchingQueue) return; 
+            if (!botIsRunning || isCoolingDown || activeRequests >= CONCURRENCY_LIMIT || isFetchingQueue) return;
             isFetchingQueue = true;
 
             try {
@@ -661,20 +1654,19 @@
                     return;
                 }
 
-                document.getElementById('currentAppNoText').innerText = `Paket: ${sinceLastRefresh + 1}/${AUTO_REFRESH_EVERY} | Tempo: ${(dynamicGapMs / 1000).toFixed(2)} sn | İşlenen: ${currentTask.application_number}`;
+                document.getElementById('currentAppNoText').innerText = `Paket: ${sinceLastRefresh + 1}/${AUTO_REFRESH_EVERY} | İşlenen: ${currentTask.application_number}`;
 
                 sendMessageToExtension({
                     type: 'FETCH_TRADEMARK_API',
                     data: { applicationNo: currentTask.application_number }
                 }, async (response) => {
                     activeRequests--;
-                    
                     try {
                         if (!response) {
                             await supabase.from('bulletin_fetch_queue').update({ status: 'pending' }).eq('id', currentTask.id);
                             if (botIsRunning && !isCoolingDown) {
                                 document.getElementById('stopBotBtn').click();
-                                alert("Açık bir TürkPatent Araştırma sekmesi bulunamadı veya eklenti bağlantısı koptu!");
+                                alert("Açık bir TürkPatent Araştırma sekmesi bulunamadı!");
                             }
                             return;
                         }
@@ -691,34 +1683,28 @@
                             return;
                         }
 
-                        // Başarılı yanıt geldiyse ardışık reCAPTCHA sayacını sıfırla!
                         consecutiveAutoReloadFails = 0;
 
-                        if (response.error === 'NOT_FOUND') {
-                            await supabase.from('bulletin_fetch_queue').update({ status: 'error', error_message: 'TPE Bulunamadı' }).eq('id', currentTask.id);
-                        } 
-                        else if (response.error) {
+                        if (response.error) {
                             await supabase.from('bulletin_fetch_queue').update({ status: 'error', error_message: response.error }).eq('id', currentTask.id);
-                        }
-                        else if (response.success && response.data) {
+                        } else if (response.success && response.data) {
                             const apiData = response.data;
                             const niceClassesArray = apiData.nice_classes ? apiData.nice_classes.split('/').map(s => s.trim()).filter(Boolean) : [];
                             const recordId = `${currentTask.bulletin_no}_${apiData.application_no}`.replace(/\//g, '');
                             
                             let uploadedImageUrl = null;
-                            if (apiData.image_base64) {
-                                try {
-                                    const blob = base64ToBlob(apiData.image_base64, 'image/jpeg');
-                                    const fileName = `bulletins/${recordId}.jpg`;
-                                    const { error: uploadErr } = await supabase.storage.from('brand_images').upload(fileName, blob, { upsert: true });
-                                    if (!uploadErr) {
-                                        const { data: publicUrl } = supabase.storage.from('brand_images').getPublicUrl(fileName);
-                                        uploadedImageUrl = publicUrl.publicUrl;
-                                    }
-                                } catch (imgErr) {}
+                            const blob = apiData.image_base64
+                                ? base64ToBlob(apiData.image_base64, 'image/jpeg')
+                                : await createWordMarkJpegBlob(apiData.brand_name || apiData.application_no);
+
+                            const fileName = `bulletins/${recordId}.jpg`;
+                            const { error: uploadErr } = await supabase.storage.from('brand_images').upload(fileName, blob, { contentType: 'image/jpeg', upsert: true });
+                            if (!uploadErr) {
+                                const { data: publicUrl } = supabase.storage.from('brand_images').getPublicUrl(fileName);
+                                uploadedImageUrl = publicUrl.publicUrl;
                             }
 
-                            const recordToInsert = {
+                            const { error: insertError } = await supabase.from('trademark_bulletin_records').upsert({
                                 id: recordId,
                                 bulletin_id: currentTask.bulletin_no,
                                 application_number: apiData.application_no,
@@ -726,16 +1712,13 @@
                                 brand_name: apiData.brand_name,
                                 nice_classes: niceClassesArray,
                                 holders: apiData.holders, 
-                                image_url: uploadedImageUrl || null, 
+                                image_url: uploadedImageUrl, 
                                 source: 'TPE_API'
-                            };
-
-                            const { error: insertError } = await supabase.from('trademark_bulletin_records').upsert(recordToInsert);
+                            });
 
                             if (insertError) {
                                 await supabase.from('bulletin_fetch_queue').update({ status: 'error', error_message: insertError.message }).eq('id', currentTask.id);
                             } else {
-                                let goodsSuccess = true;
                                 if (apiData.nice_details && apiData.nice_details.length > 0) {
                                     await supabase.from('trademark_bulletin_goods').delete().eq('bulletin_record_id', recordId); 
                                     const goodsToInsert = apiData.nice_details.map(g => ({
@@ -744,17 +1727,9 @@
                                         class_number: parseInt(g.niceCode) || 0,
                                         class_text: g.niceDescription
                                     }));
-                                    
-                                    const { error: goodsError } = await supabase.from('trademark_bulletin_goods').insert(goodsToInsert);
-                                    if (goodsError) {
-                                        await supabase.from('bulletin_fetch_queue').update({ status: 'error', error_message: 'Emtia: ' + goodsError.message }).eq('id', currentTask.id);
-                                        goodsSuccess = false;
-                                    }
+                                    await supabase.from('trademark_bulletin_goods').insert(goodsToInsert);
                                 }
-                                
-                                if (goodsSuccess) {
-                                    await supabase.from('bulletin_fetch_queue').update({ status: 'completed' }).eq('id', currentTask.id);
-                                }
+                                await supabase.from('bulletin_fetch_queue').update({ status: 'completed' }).eq('id', currentTask.id);
                             }
                         }
 
@@ -762,18 +1737,12 @@
                         sinceLastRefresh++;
                         updateQueueStats();
 
-                        // 16 kayıtta bir reCAPTCHA eskimeden sekmeyi otomatik yenile!
-                        if (sinceLastRefresh >= AUTO_REFRESH_EVERY) {
-                            proactiveTabRefresh();
-                        } else {
-                            processNextItem();
-                        }
-
-                    } catch (innerError) {
+                        if (sinceLastRefresh >= AUTO_REFRESH_EVERY) proactiveTabRefresh();
+                        else processNextItem();
+                    } catch (e) {
                         if (!isCoolingDown) processNextItem();
                     }
                 });
-
             } catch (error) {
                 isFetchingQueue = false;
             }

@@ -1552,19 +1552,44 @@ document.addEventListener('DOMContentLoaded', async () => {
                     !['cancelled', 'canceled', 'rejected', 'declined', 'failed']
                         .includes(String(inv.status || '').toLowerCase()));
 
-                // Faturası düzenlenmiş veya ödenmiş tahakkukta yurtdışı faturası eklemek,
-                // kesilmiş faturayı ve tahakkuk kalemlerini yeniden hesaplamamalıdır.
-                // Belgeyi ayrı kaydediyoruz; mali alanlar ve diğer form değişiklikleri korunur.
-                if (selectedForeignPdf && (activeInvoices.length > 0 || editingAccrual?.status === 'paid')) {
-                    if (!window.confirm('Yalnızca seçilen yurtdışı fatura PDF’i eklenecek. Tahakkuk tutarları ve bu formdaki diğer değişiklikler kaydedilmeyecek. Devam edilsin mi?')) return;
+                // Faturası düzenlenmiş veya ödenmiş tahakkukta hiçbir satır/kur/kalem hesaplaması yapmadan
+                // yalnızca izin verilen alanları (Yurtdışı Ödeme Tarafı, Not, Fatura No ve varsa PDF) güncelle.
+                if (activeInvoices.length > 0 || editingAccrual?.status === 'paid') {
                     this.uiManager.toggleLoading(true);
                     try {
-                        await this.dataManager.addForeignInvoiceDocument(accrualId, selectedForeignPdf);
+                        const { supabase } = await import('../../supabase-config.js');
+                        const fm = this.uiManager.editFormManager;
+
+                        const safeUpdates = {
+                            description: document.getElementById('editAccrualDescription')?.value.trim() || null,
+                            tpe_invoice_no: document.getElementById('editTpeInvoiceNo')?.value.trim() || null,
+                            updated_at: new Date().toISOString()
+                        };
+
+                        if (editingAccrual?.isForeignTransaction) {
+                            safeUpdates.service_invoice_party_id = fm?.selectedForeignParty?.id || editingAccrual.tpInvoiceParty?.id || null;
+                        }
+
+                        const hasOfficialInvNo = activeInvoices.some(inv => inv.invoiceNo && inv.invoiceNo !== '-');
+                        if (!hasOfficialInvNo) {
+                            safeUpdates.evreka_invoice_no = document.getElementById('editEvrekaInvoiceNo')?.value.trim() || null;
+                        }
+
+                        const { error: updErr } = await supabase
+                            .from('accruals')
+                            .update(safeUpdates)
+                            .eq('id', String(accrualId));
+                        if (updErr) throw updErr;
+
+                        if (selectedForeignPdf) {
+                            await this.dataManager.addForeignInvoiceDocument(accrualId, selectedForeignPdf);
+                        }
+
                         this.uiManager.closeModal('editAccrualModal');
                         await this.loadData();
-                        showNotification('Yurtdışı faturası eklendi; tahakkuk ve kesilmiş fatura tutarları değiştirilmedi.', 'success');
+                        showNotification('Bilgiler güncellendi; tahakkuk kalemleri ve fatura tutarları korundu.', 'success');
                     } catch (e) {
-                        showNotification('Yurtdışı faturası eklenemedi: ' + e.message, 'error');
+                        showNotification('Güncelleme hatası: ' + e.message, 'error');
                     } finally {
                         this.uiManager.toggleLoading(false);
                     }
@@ -1577,7 +1602,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     await this.uiManager.editFormManager?.ensureSingleItemRates();
                     const formResult = this.uiManager.getEditFormData();
                     if (!formResult.success) { showNotification(formResult.error, 'error'); return; }
-                    await this.dataManager.updateAccrual(document.getElementById('editAccrualId').value, formResult.data, (formResult.data.files||[])[0]);
+                    await this.dataManager.updateAccrual(accrualId, formResult.data, (formResult.data.files||[])[0]);
                     this.uiManager.closeModal('editAccrualModal');
                     await this.loadData(); // 🔥 YENİ: Veritabanından departman güncellemelerini de tazeleyerek çek
                     showNotification('Güncellendi', 'success');

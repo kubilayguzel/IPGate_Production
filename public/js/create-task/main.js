@@ -91,12 +91,16 @@ class CreateTaskController {
                 
                 let accrualData = null;
                 const isFree = document.getElementById('isFreeTransaction')?.checked;
+                const accrualWrapper = document.getElementById('accrualToggleWrapper');
+                const isAccrualFormOpen = accrualWrapper && accrualWrapper.style.display !== 'none';
                 
-                if (!isFree && this.accrualFormManager) {
+                if (!isFree && isAccrualFormOpen && this.accrualFormManager) {
                     const result = this.accrualFormManager.getData();
-                    const isFormVisible = document.getElementById('accrualToggleWrapper')?.style.display !== 'none';
-                    if (isFormVisible && !result.success) { alert(result.error); return; }
-                    if (result.success) accrualData = result.data;
+                    if (!result.success) { 
+                        alert(result.error); 
+                        return; 
+                    }
+                    accrualData = result.data;
                 }
                 this.state.accrualData = accrualData; 
                 this.state.isFreeTransaction = isFree;

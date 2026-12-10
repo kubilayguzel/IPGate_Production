@@ -356,7 +356,6 @@ export class AccrualFormManager {
         });
         this.setupSearch(`${p}ForeignPaymentParty`, (person) => { 
             this.selectedForeignParty = person; 
-            this.recalculateAllRows();
         });
     }
 
@@ -541,7 +540,7 @@ export class AccrualFormManager {
             <td class="align-middle text-center">TRY</td>
             <td class="align-middle text-right font-weight-bold">${format(calculation.serviceGrossTry)}</td>
             <td class="align-middle text-center" title="Otomatik hesaplanır"><i class="fas fa-lock text-success"></i></td>`;
-        if (this.currentData?.status === 'paid') derived.querySelector('select').disabled = true;
+        if (this.isFinanciallyLocked()) derived.querySelector('select').disabled = true;
         label.textContent = `Fatura: ${format(calculation.amount)} ${calculation.currency} + %20 KDV = ${format(calculation.invoiceGrossCurrency)} ${calculation.currency} (${format(calculation.invoiceGrossTry)} TL) | Diğer kalemler: ${format(calculation.expenseGrossTry)} TL | EVREKA hizmet (KDV dahil): ${format(calculation.serviceGrossTry)} TL` +
             (calculation.missingDescriptions ? ' | Kaydetmeden önce gider açıklamasını yazın.' : '');
         if (totalElement) totalElement.textContent = `${format(calculation.totalTry)} TRY`;
@@ -886,7 +885,8 @@ export class AccrualFormManager {
             const query = e.target.value.toLowerCase();
             if (query.length < 2) { results.style.display = 'none'; return; }
 
-            const filtered = this.allPersons.filter(p => 
+            const personList = (this.persons && this.persons.length > 0) ? this.persons : (this.allPersons || []);
+            const filtered = personList.filter(p => 
                 (p.name && p.name.toLowerCase().includes(query)) || 
                 (p.email && p.email.toLowerCase().includes(query))
             ).slice(0, 10);
@@ -903,7 +903,7 @@ export class AccrualFormManager {
                 results.querySelectorAll('.search-result-item').forEach(item => {
                     item.addEventListener('click', () => {
                         const pid = item.dataset.id;
-                        const person = this.allPersons.find(p => String(p.id) === String(pid));
+                        const person = personList.find(p => String(p.id) === String(pid));
                         
                         onSelect(person);
                         
@@ -1173,7 +1173,7 @@ export class AccrualFormManager {
         this.updatePriceHeader();
         this.recalculateAllRows();
         this.calculateTotal();
-        this.setReadOnlyState(data.status === 'paid');
+        this.setReadOnlyState(this.isFinanciallyLocked(data));
     }
 
     manualSelectDisplay(baseId, person) {
@@ -1197,7 +1197,8 @@ export class AccrualFormManager {
         });
     }
 
-    getData() {
+    getData(options = {}) {
+        const isDraft = options.isDraft === true;
         const p = this.prefix;
         
         const accrualType = document.getElementById(`${p}AccrualType`).value;
@@ -1238,7 +1239,7 @@ export class AccrualFormManager {
             const vat_rate = parseFloat(tr.querySelector('.item-vat').value) || 0;
             const currency = tr.querySelector('.item-currency').value;
 
-            if (item_name && quantity > 0) {
+            if ((item_name && quantity > 0) || (isDraft && (item_name || unit_price > 0))) {
                 let accrual_actual_total = 0;
                 let item_normal_total = 0;
                 
@@ -1289,34 +1290,40 @@ export class AccrualFormManager {
         this.singleItemInvoiceTryAmount = null;
         this.singleItemInvoiceRates = null;
         if (singleItemInvoice) {
-            if (department === 'HUKUK') return { success: false, error: 'Tek kalem fatura HUKUK/SMM tahakkuklarında kullanılamaz.' };
-            if (this.currentData?.status && this.currentData.status !== 'unpaid')
-                return { success: false, error: 'Tek kalem fatura yalnızca ödemesi yapılmamış tahakkuklarda düzenlenebilir.' };
-            const activeInvoices = (this.currentData?.linkedInvoices || []).filter(inv =>
-                !['cancelled', 'canceled', 'rejected', 'declined', 'failed'].includes(String(inv.status || '').toLowerCase()));
-            if (activeInvoices.length) return { success: false, error: 'Faturası oluşturulmuş tahakkukta tek kalem tutarı değiştirilemez.' };
+            if (!isDraft) {
+                if (department === 'HUKUK') return { success: false, error: 'Tek kalem fatura HUKUK/SMM tahakkuklarında kullanılamaz.' };
+                if (this.currentData?.status && this.currentData.status !== 'unpaid')
+                    return { success: false, error: 'Tek kalem fatura yalnızca ödemesi yapılmamış tahakkuklarda düzenlenebilir.' };
+                const activeInvoices = (this.currentData?.linkedInvoices || []).filter(inv =>
+                    !['cancelled', 'canceled', 'rejected', 'declined', 'failed'].includes(String(inv.status || '').toLowerCase()));
+                if (activeInvoices.length) return { success: false, error: 'Faturası oluşturulmuş tahakkukta tek kalem tutarı değiştirilemez.' };
+            }
             const calculation = this.getSingleItemInvoiceCalculation();
-            if (calculation?.error) return { success: false, error: calculation.error };
-            if (calculation?.missingDescriptions)
-                return { success: false, error: 'Tutar girilen gider/diğer kalemlerin açıklamasını doldurun.' };
-            if (calculation?.missingRates || !calculation)
-                return { success: false, error: 'TCMB döviz kurları alınamadı; tutarlar TL’ye dönüştürülemedi.' };
-            const expenseItems = items.filter(item => item.fee_type !== 'Hizmet');
-            items.splice(0, items.length, ...expenseItems);
-            if (calculation.serviceGrossTry >= 0) items.push({
-                fee_type: 'Hizmet', item_name: 'EVREKA Hizmet Bedeli', quantity: 1,
-                unit_price: calculation.serviceNetTry, vat_rate: calculation.vatRate,
-                total_amount: calculation.serviceGrossTry, currency: 'TRY'
-            });
-            Object.keys(totalsMap).forEach(key => delete totalsMap[key]);
-            totalsMap.TRY = calculation.totalTry;
-            fallbackOffAmount = calculation.expenseGrossTry;
-            fallbackSrvAmount = calculation.serviceNetTry;
-            this.singleItemInvoiceTryAmount = calculation.invoiceNetTry;
-            this.singleItemInvoiceRates = Object.fromEntries(
-                calculation.requiredCurrencies.map(currency => [currency, Number(calculation.rates[currency])]));
+            if (!isDraft) {
+                if (calculation?.error) return { success: false, error: calculation.error };
+                if (calculation?.missingDescriptions)
+                    return { success: false, error: 'Tutar girilen gider/diğer kalemlerin açıklamasını doldurun.' };
+                if (calculation?.missingRates || !calculation)
+                    return { success: false, error: 'TCMB döviz kurları alınamadı; tutarlar TL’ye dönüştürülemedi.' };
+            }
+            if (calculation && !calculation.error && !calculation.missingRates) {
+                const expenseItems = items.filter(item => item.fee_type !== 'Hizmet');
+                items.splice(0, items.length, ...expenseItems);
+                if (calculation.serviceGrossTry >= 0) items.push({
+                    fee_type: 'Hizmet', item_name: 'EVREKA Hizmet Bedeli', quantity: 1,
+                    unit_price: calculation.serviceNetTry, vat_rate: calculation.vatRate,
+                    total_amount: calculation.serviceGrossTry, currency: 'TRY'
+                });
+                Object.keys(totalsMap).forEach(key => delete totalsMap[key]);
+                totalsMap.TRY = calculation.totalTry;
+                fallbackOffAmount = calculation.expenseGrossTry;
+                fallbackSrvAmount = calculation.serviceNetTry;
+                this.singleItemInvoiceTryAmount = calculation.invoiceNetTry;
+                this.singleItemInvoiceRates = Object.fromEntries(
+                    calculation.requiredCurrencies.map(currency => [currency, Number(calculation.rates[currency])]));
+            }
         }
-        if (items.length === 0) {
+        if (!isDraft && items.length === 0) {
             return { success: false, error: 'Fatura oluşturabilmek için en az 1 tane geçerli kalem (satır) girmelisiniz.' };
         }
 
@@ -1392,25 +1399,35 @@ export class AccrualFormManager {
         };
     }
 
-    setReadOnlyState(isPaid) {
+    isFinanciallyLocked(data = this.currentData) {
+        if (!data) return false;
+        const activeInvoices = (data.linkedInvoices || []).filter(inv =>
+            !['cancelled', 'canceled', 'rejected', 'declined', 'failed']
+                .includes(String(inv.status || '').toLowerCase())
+        );
+        return data.status === 'paid' || activeInvoices.length > 0;
+    }
+
+    setReadOnlyState(isLocked) {
         const p = this.prefix;
         
-        // Kilitlenecek elemanlar listesinden `${p}AccrualDescription` ve `${p}ForeignInvoiceFile` çıkartıldı.
+        // Fatura kesildikten veya ödendikten sonra da güncellenebilecek alanlar listede YOKTUR:
+        // ForeignPaymentPartySearch, TpeInvoiceNo, EvrekaInvoiceNo, AccrualDescription ve ForeignInvoiceFile açık kalır.
         const elementsToToggle = [
             `${p}Structure`, `${p}Period`, `${p}StartDate`, 
             `${p}Department`,
-            `${p}AccrualType`, `${p}IsForeignTransaction`, `${p}Subject`, `${p}InvoiceDescription`,
+            `${p}AccrualType`, `${p}IsForeignTransaction`, `${p}NotInvoiceable`, `${p}Subject`, `${p}InvoiceDescription`,
             `${p}SingleItemInvoice`, `${p}SingleItemInvoiceAmount`, `${p}SingleItemInvoiceCurrency`,
-            `${p}TpInvoicePartySearch`, `${p}ForeignPaymentPartySearch`, 
+            `${p}TpInvoicePartySearch`, 
             `${p}AddLineItemBtn`, `${p}AutoCalcBtn`, `${p}OrderCode`
         ];
 
         elementsToToggle.forEach(id => {
             const el = document.getElementById(id);
             if (el) {
-                el.disabled = isPaid;
+                el.disabled = isLocked;
                 if (el.type !== 'checkbox' && !el.id.includes('Btn')) {
-                    el.style.backgroundColor = isPaid ? '#e9ecef' : ''; 
+                    el.style.backgroundColor = isLocked ? '#e9ecef' : ''; 
                 }
             }
         });
@@ -1418,7 +1435,7 @@ export class AccrualFormManager {
         const tbody = document.getElementById(`${p}LineItemsBody`);
         if (tbody) {
             tbody.querySelectorAll('input, select, button').forEach(el => {
-                el.disabled = isPaid;
+                el.disabled = isLocked;
             });
         }
 
@@ -1429,21 +1446,32 @@ export class AccrualFormManager {
             fileLabel.style.opacity = '1';
         }
 
-        const removeBtns = this.container.querySelectorAll('.remove-selection');
-        removeBtns.forEach(btn => {
-            btn.style.display = isPaid ? 'none' : 'inline-block';
-        });
+        // Sadece Müvekkil (TpInvoiceParty) silme butonunu kilitle; Yurtdışı Ödeme Tarafı silme/değiştirme butonunu açık bırak
+        const tpDisplay = document.getElementById(`${p}TpInvoicePartyDisplay`);
+        if (tpDisplay) {
+            tpDisplay.querySelectorAll('.remove-selection').forEach(btn => {
+                btn.style.display = isLocked ? 'none' : 'inline-block';
+            });
+        }
+        const foreignDisplay = document.getElementById(`${p}ForeignPaymentPartyDisplay`);
+        if (foreignDisplay) {
+            foreignDisplay.querySelectorAll('.remove-selection').forEach(btn => {
+                btn.style.display = 'inline-block';
+            });
+        }
         
         let warningMsg = document.getElementById(`${p}PaidWarningMessage`);
-        if (isPaid) {
+        if (isLocked) {
             if (!warningMsg) {
                 warningMsg = document.createElement('div');
                 warningMsg.id = `${p}PaidWarningMessage`;
                 warningMsg.className = 'alert alert-warning p-2 text-center mb-3 font-weight-bold';
-                // Uyarı mesajı güncellendi
-                warningMsg.innerHTML = '<i class="fas fa-lock mr-2"></i> Bu tahakkuk ödendiği için sadece <u>Fatura Numaraları, Tahakkuk Notu ve Ekli Belgeler</u> güncellenebilir.';
                 this.container.prepend(warningMsg);
             }
+            const lockReason = this.currentData?.status === 'paid'
+                ? 'Bu tahakkuk ödendiği için'
+                : 'Bu tahakkuk aktif bir faturaya bağlı olduğu için';
+            warningMsg.innerHTML = `<i class="fas fa-lock mr-2"></i> ${lockReason} tutar ve kalemler kilitlidir. Sadece <u>Yurtdışı Ödeme Yapılacak Taraf, Fatura Numaraları, Tahakkuk Notu ve Ekli Belgeler</u> güncellenebilir.`;
             warningMsg.style.display = 'block';
         } else {
             if (warningMsg) warningMsg.style.display = 'none';

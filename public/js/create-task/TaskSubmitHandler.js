@@ -418,8 +418,10 @@ export class TaskSubmitHandler {
 
         const offFee = parseFloat(accrualData?.officialFee?.amount || accrualData?.officialFee || 0);
         const srvFee = parseFloat(accrualData?.serviceFee?.amount || accrualData?.serviceFee || 0);
+        const hasItems = Array.isArray(accrualData?.items) && accrualData.items.length > 0;
 
-        const hasValidAccrualData = accrualData && (offFee > 0 || srvFee > 0);
+        // Form açılarak geçerli kalem girildiyse doğrudan tahakkuk oluştur ve çık (Tip 53 işi AÇMA!)
+        const hasValidAccrualData = Boolean(accrualData && (hasItems || offFee > 0 || srvFee > 0));
 
         if (hasValidAccrualData) {
             const session = await authService.getCurrentSession();
@@ -529,10 +531,11 @@ export class TaskSubmitHandler {
                         if (docError) console.error("❌ accrual_documents tablosuna yazılamadı:", docError);
                     }
                 }
-            } catch (err) {
+                } catch (err) {
                 console.error("❌ Tahakkuk kaydedilemedi:", err);
+                showNotification('İş oluşturuldu ancak tahakkuk kaydedilirken hata oluştu: ' + (err.message || err), 'warning');
             }
-            return; 
+            return; // 🔥 Tahakkuk verisi girildiği için hata olsa bile mükerrer Tip 53 işi açma
         }
 
         // --- Tahakkuk Girilmediyse "Tahakkuk Oluşturma Görevi" Ata ---

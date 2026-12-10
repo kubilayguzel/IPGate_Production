@@ -107,7 +107,7 @@
                             <tr id="tasksTableHeaderRow">
                                 <th class="no-sort"><input type="checkbox" id="selectAllTasks"></th>
                                 <th data-sort="id">İş No. <i class="fas fa-sort"></i></th>
-                                <th data-sort="originDisplay" class="text-center">Menşe <i class="fas fa-sort"></i></th> <!-- 🔥 YENİ EKLENDİ -->
+                                <th data-sort="originDisplay" class="text-center">Menşe <i class="fas fa-sort"></i></th>
                                 <th data-sort="relatedRecord">İlgili Kayıt <i class="fas fa-sort"></i></th>
                                 <th data-sort="taskTypeDisplay">Tip <i class="fas fa-sort"></i></th>
                                 <th data-sort="priority">Öncelik <i class="fas fa-sort"></i></th>
@@ -178,7 +178,7 @@
             <div class="modal-content">
                 <span class="close-modal-btn" id="closeCompleteAccrualModal">&times;</span>
                 <h3 class="modal-title">Tahakkuk Girişi ve Tamamlama</h3>
-                <div class="alert alert-info"><i class="fas fa-info-circle"></i> Bu formu doldurup kaydettiğinizde, tahakkuk kaydı oluşturulacak ve bu görev <strong>"Tamamlandı"</strong> statüsüne geçecektir.</div>
+                <div class="alert alert-info"><i class="fas fa-info-circle"></i> <strong>Taslak Kaydet</strong> ile tahakkuk oluşturmadan ve görevi kapatmadan form verilerini kaydedebilir; <strong>Tahakkuk Oluştur ve Bitir</strong> ile tahakkuku kesinleştirip görevi <strong>"Tamamlandı"</strong> statüsüne geçirebilirsiniz.</div>
                 <form id="completeAccrualForm" onsubmit="return false;">
                     <div class="modal-body-content">
                         <input type="hidden" id="targetTaskIdForCompletion">
@@ -186,6 +186,7 @@
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" id="cancelCompleteAccrualBtn">İptal</button>
+                        <button type="button" class="btn btn-primary" id="saveDraftAccrualBtn"><i class="fas fa-save mr-1"></i> Taslak Kaydet</button>
                         <button type="button" class="btn btn-success" id="submitCompleteAccrualBtn">Tahakkuk Oluştur ve Bitir</button>
                     </div>
                 </form>

@@ -820,6 +820,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('saveNewMyTaskAccrualBtn')?.addEventListener('click', () => this.handleSaveNewAccrual());
 
             document.getElementById('cancelCompleteAccrualBtn')?.addEventListener('click', () => closeModal('completeAccrualTaskModal'));
+            // 🔥 YENİ: Tahakkuk oluşturmadan taslak kaydetme butonu
+            document.getElementById('saveDraftAccrualBtn')?.addEventListener('click', () => this.handleSaveAccrualDraft());
             document.getElementById('submitCompleteAccrualBtn')?.addEventListener('click', () => this.handleCompleteAccrualSubmission());
             
             document.getElementById('batchAssignBtn')?.addEventListener('click', () => this.openAssignTaskModal());
@@ -1492,6 +1494,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
 
+                const autoFillTaskOwner = () => {
+                    const taskOwnerId = task.task_owner_id || task.relatedPartyId || detailsObj.relatedPartyId || detailsObj.applicant_id;
+                    if (taskOwnerId && this.allPersons) {
+                        const foundPerson = this.allPersons.find(p => String(p.id) === String(taskOwnerId));
+                        if (foundPerson) {
+                            setTimeout(() => {
+                                this.completeTaskFormManager.selectedTpParty = foundPerson;
+                                this.completeTaskFormManager.manualSelectDisplay('compTpInvoiceParty', foundPerson);
+                                this.completeTaskFormManager.checkSasRequirement(foundPerson);
+                                this.completeTaskFormManager.calculateTotal();
+                            }, 50);
+                        }
+                    }
+                };
+
                 const targetAccrualId = task.targetAccrualId || task.target_accrual_id || detailsObj.target_accrual_id; 
                 if (targetAccrualId) {
                     try {
@@ -1516,41 +1533,102 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                             // 🔥 YENİ EKLENEN ÇÖZÜM: Tahakkuk veritabanında var ama Fatura Tarafı (Kişi) BOŞSA, görev sahibini otomatik ata!
                             if (!accSnap.tp_invoice_party_id) {
-                                const taskOwnerId = task.task_owner_id || task.relatedPartyId || detailsObj.relatedPartyId || detailsObj.applicant_id;
-                                if (taskOwnerId && this.allPersons) {
-                                    const foundPerson = this.allPersons.find(p => String(p.id) === String(taskOwnerId));
-                                    if (foundPerson) {
-                                        setTimeout(() => {
-                                            this.completeTaskFormManager.selectedTpParty = foundPerson;
-                                            this.completeTaskFormManager.manualSelectDisplay('compTpInvoiceParty', foundPerson);
-                                            this.completeTaskFormManager.checkSasRequirement(foundPerson);
-                                            this.completeTaskFormManager.calculateTotal();
-                                        }, 50);
-                                    }
-                                }
+                                autoFillTaskOwner();
                             }
                         }
                     } catch (e) {
                         console.warn('Target accrual fetch error:', e);
                     }
-                } else {
-                    const taskOwnerId = task.task_owner_id || task.relatedPartyId || detailsObj.relatedPartyId || detailsObj.applicant_id;
-                    if (taskOwnerId && this.allPersons) {
-                        const foundPerson = this.allPersons.find(p => String(p.id) === String(taskOwnerId));
-                        if (foundPerson) {
-                            setTimeout(() => {
-                                this.completeTaskFormManager.selectedTpParty = foundPerson;
-                                this.completeTaskFormManager.manualSelectDisplay('compTpInvoiceParty', foundPerson);
-                                this.completeTaskFormManager.checkSasRequirement(foundPerson);
-                                this.completeTaskFormManager.calculateTotal();
-                            }, 50);
-                        }
+                } else if (detailsObj.draft_accrual) {
+                    // 🔥 YENİ: Daha önce kaydedilen taslak form verilerini geri yükle
+                    this.completeTaskFormManager.setData(detailsObj.draft_accrual);
+                    if (!detailsObj.draft_accrual.tpInvoiceParty && !detailsObj.draft_accrual.tp_invoice_party_id) {
+                        autoFillTaskOwner();
                     }
+                } else {
+                    autoFillTaskOwner();
                 }
             }
 
             const modal = document.getElementById('completeAccrualTaskModal');
             if(modal) modal.classList.add('show');
+        }
+
+        // 🔥 YENİ: Tahakkuk Oluşturmadan Form Verilerini Taslak Olarak Kaydetme
+        async handleSaveAccrualDraft() {
+            const taskId = document.getElementById('targetTaskIdForCompletion')?.value;
+            const task = this.allTasks.find(t => String(t.id) === String(taskId));
+            if (!task) return;
+
+            const btn = document.getElementById('saveDraftAccrualBtn');
+            if (btn) btn.disabled = true;
+
+            const result = this.completeTaskFormManager.getData({ isDraft: true });
+            if (!result.success) {
+                showNotification(result.error, 'error');
+                if (btn) btn.disabled = false;
+                return;
+            }
+
+            let loader = window.showSimpleLoading ? window.showSimpleLoading('Taslak Kaydediliyor') : null;
+
+            try {
+                const formData = result.data || {};
+                const rawFiles = Array.isArray(formData.files) ? Array.from(formData.files) : (formData.files ? Array.from(formData.files) : []);
+                const hasLocalFile = rawFiles.some(f => typeof File !== 'undefined' && f instanceof File);
+                const serializableFiles = rawFiles.filter(f => f && !(typeof File !== 'undefined' && f instanceof File));
+
+                const draftPayload = {
+                    ...formData,
+                    foreignInvoiceFile: null,
+                    files: serializableFiles,
+                    savedAt: new Date().toISOString()
+                };
+
+                let detailsObj = {};
+                if (task.details) {
+                    if (typeof task.details === 'string') {
+                        try { detailsObj = JSON.parse(task.details); } catch (e) { detailsObj = {}; }
+                    } else {
+                        detailsObj = { ...task.details };
+                    }
+                }
+
+                detailsObj.draft_accrual = draftPayload;
+
+                const { error: updateErr } = await supabase
+                    .from('tasks')
+                    .update({
+                        details: detailsObj,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', String(taskId));
+
+                if (updateErr) throw updateErr;
+
+                await supabase.from('task_history').insert([{
+                    task_id: String(taskId),
+                    action: 'Tahakkuk form verileri taslak olarak kaydedildi (tahakkuk oluşturulmadı).',
+                    user_id: this.currentUser?.uid || this.currentUser?.id || null,
+                    created_at: new Date().toISOString()
+                }]);
+
+                if (loader) loader.hide();
+                const msg = hasLocalFile
+                    ? 'Form verileri taslak olarak kaydedildi. (Not: Yeni seçilen dosyalar kesin tahakkuk oluşturma aşamasında yüklenir.)'
+                    : 'Form verileri taslak olarak kaydedildi. Tahakkuk henüz oluşturulmadı.';
+                showNotification(msg, 'success');
+
+                this.closeModal('completeAccrualTaskModal');
+                await this.loadAllData();
+
+            } catch (e) {
+                if (loader) loader.hide();
+                console.error('Taslak kaydetme hatası:', e);
+                showNotification('Taslak kaydedilirken hata oluştu: ' + e.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         async handleCompleteAccrualSubmission() {
@@ -1578,23 +1656,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (files && files.length > 0) {
                 try {
                     const file = files[0];
-                    const cleanFileName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
-                    
-                    // Dosya yolu: accruals/foreign_invoices/dosya_adi
-                    const filePath = `accruals/foreign_invoices/${Date.now()}_${cleanFileName}`;
-                    
-                    // Bucket adı 'documents' yapıldı
-                    const { error: uploadError } = await supabase.storage.from('documents').upload(filePath, file);
-                    if (uploadError) throw uploadError;
+                    if (typeof File !== 'undefined' && file instanceof File) {
+                        const cleanFileName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+                        
+                        // Dosya yolu: accruals/foreign_invoices/dosya_adi
+                        const filePath = `accruals/foreign_invoices/${Date.now()}_${cleanFileName}`;
+                        
+                        // Bucket adı 'documents' yapıldı
+                        const { error: uploadError } = await supabase.storage.from('documents').upload(filePath, file);
+                        if (uploadError) throw uploadError;
 
-                    const { data: urlData } = supabase.storage.from('documents').getPublicUrl(filePath);
-                    uploadedFiles.push({
-                        name: file.name,
-                        url: urlData.publicUrl,
-                        type: 'foreign_invoice',
-                        documentDesignation: 'Yurtdışı Fatura/Debit',
-                        uploadedAt: new Date().toISOString()
-                    });
+                        const { data: urlData } = supabase.storage.from('documents').getPublicUrl(filePath);
+                        uploadedFiles.push({
+                            name: file.name,
+                            url: urlData.publicUrl,
+                            type: 'foreign_invoice',
+                            documentDesignation: 'Yurtdışı Fatura/Debit',
+                            uploadedAt: new Date().toISOString()
+                        });
+                    }
                 } catch (err) {
                     if (loader) loader.hide();
                     console.error("Yükleme Hatası:", err);
@@ -1609,7 +1689,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (typeof task.details === 'string') {
                     try { detailsObj = JSON.parse(task.details); } catch(e) {}
                 } else {
-                    detailsObj = task.details;
+                    detailsObj = { ...task.details };
                 }
             }
             
@@ -1676,6 +1756,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (!addRes.success) throw new Error(addRes.error);
 
                     await taskService.updateTask(taskId, { target_accrual_id: addRes.data.id });
+                }
+
+                // 🔥 YENİ: Kesin tahakkuk oluştuğu için varsa eski taslak verisini temizle
+                if (detailsObj.draft_accrual) {
+                    delete detailsObj.draft_accrual;
+                    await supabase.from('tasks').update({ details: detailsObj }).eq('id', String(taskId));
                 }
 
                 let historyArray = task.history ? [...task.history] : [];
@@ -1956,4 +2042,3 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 });
-

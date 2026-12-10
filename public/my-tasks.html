@@ -166,13 +166,15 @@
         <div class="modal-content">
             <span class="close-modal-btn" onclick="document.getElementById('completeAccrualTaskModal').classList.remove('show')">&times;</span>
             <h3 class="modal-title">Tahakkuk Oluştur ve Tamamla</h3>
+            <div class="alert alert-info"><i class="fas fa-info-circle"></i> <strong>Taslak Kaydet</strong> ile tahakkuk oluşturmadan ve görevi kapatmadan form verilerini kaydedebilir; <strong>Kaydet ve Tamamla</strong> ile tahakkuku kesinleştirip görevi kapatabilirsiniz.</div>
 
             <input type="hidden" id="targetTaskIdForCompletion">
             <div id="completeAccrualFormContainer"></div>
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="cancelCompleteAccrualBtn">İptal</button>
-                <button type="button" class="btn btn-primary" id="submitCompleteAccrualBtn">Kaydet ve Tamamla</button>
+                <button type="button" class="btn btn-primary" id="saveDraftAccrualBtn"><i class="fas fa-save mr-1"></i> Taslak Kaydet</button>
+                <button type="button" class="btn btn-success" id="submitCompleteAccrualBtn">Kaydet ve Tamamla</button>
             </div>
         </div>
     </div>
@@ -247,5 +249,3 @@
     <script src="js/simple-loading.js"></script>
 </body>
 </html>
-
-

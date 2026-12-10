@@ -25,6 +25,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             this.allUsers = [];
             this.allTransactionTypes = [];
             this.allAccruals = [];
+
+            // 🔥 YENİ EKLENEN: Ülke isimlerini tutacağımız hafıza
             this.countryDictionary = {};
 
             // --- PERFORMANS HARİTALARI (MAPS) ---
@@ -245,8 +247,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                         task: task,
                         ipRecord: ipRecord,
                         classCount: ipRecord.niceClasses ? ipRecord.niceClasses.length : 1,
-                        // Not: Rüçhan sayısı gibi manuel girilmesi gereken istisnaları 0 geçiyoruz, 
-                        // kullanıcı tablo eklendikten sonra "Adet" sütunundan elle artırabilir.
                         priorityCount: 0, 
                         retailClassCount: 0 
                     }
@@ -295,7 +295,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const operationalDueObj = parseSafeDate(opDueStr);
                 const officialDueObj = parseSafeDate(offDueStr);
 
-                // TR Saat dilimine (Local) göre tarihi formatla (Türkiye saatiyle gece 00:00 olduğu için 25'ine geçecek)
+                // TR Saat dilimine (Local) göre tarihi formatla
                 const formatDateTR = (dObj) => {
                     if (!dObj) return 'Belirtilmemiş';
                     return `${String(dObj.getDate()).padStart(2, '0')}.${String(dObj.getMonth() + 1).padStart(2, '0')}.${dObj.getFullYear()}`;
@@ -303,16 +303,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const operationalDueDisplay = formatDateTR(operationalDueObj);
                 const officialDueDisplay = formatDateTR(officialDueObj);
-                const statusText = this.statusDisplayMap[task.status] || task.status;                
+                const statusText = this.statusDisplayMap[task.status] || task.status;
 
                 // 🔥 EN GÜNCEL HALİ: Menşe (Origin) Belirleme Mantığı
                 let originVal = (task.iprecordOrigin || task.origin || (task.details && task.details.origin) || '').toUpperCase().trim();
                 let countryCode = (task.iprecordCountryCode || task.country_code || task.countryCode || (task.details && (task.details.countryCode || task.details.country_code)) || '').toUpperCase().trim();
                 
-                // Ülkeyi veritabanından dinamik çektiğimiz hafızadan okuyoruz
                 let countryName = this.countryDictionary[countryCode] || countryCode;
 
-                // Üçüncü Taraf (Rakip) veya Eksik Kayıtlar İçin Tahmin
                 if (!originVal || originVal === '-' || originVal === 'UNDEFINED' || originVal === 'NULL') {
                     if (!countryCode || countryCode === 'TR' || countryCode === 'TURKEY') {
                         originVal = 'TÜRKPATENT'; 
@@ -340,6 +338,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     originHtml = `<span class="badge badge-light border text-muted">${originDisplay}</span>`;
                 }
 
+                // searchString içine originDisplay dahil edildi
                 const searchString = [task.title, appNo, recordTitle, applicantName, taskTypeDisplay, assignedToDisplay, originDisplay]
                     .filter(Boolean)
                     .join(' ')
@@ -348,10 +347,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return {
                     ...task,
                     appNo, recordTitle, applicantName, relatedRecord: appNo,
-                    originHtml, originDisplay, // 🔥 YENİ EKLENDİ
+                    originHtml, originDisplay,
                     taskTypeDisplay, assignedToDisplay, statusText,
                     operationalDueDisplay, officialDueDisplay,
-                    operationalDueObj, officialDueObj, // 🔥 Tarihleri listeye dahil ettik
+                    operationalDueObj, officialDueObj,
                     searchString
                 };
             });
@@ -364,18 +363,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             const searchInput = document.getElementById('searchInput');
             const searchValue = (query !== undefined ? query : (searchInput?.value || '')).toLowerCase();
 
-            // 🔥 EKSİK OLAN 1. KISIM: Seçili Statü Filtresini Oku
             const statusFilterDropdown = document.getElementById('statusFilter');
             const selectedStatus = statusFilterDropdown ? statusFilterDropdown.value : 'all';
 
             this.filteredData = this.processedData.filter(item => {
-                // 1. Metin Araması Eşleşmesi
                 const matchesSearch = !searchValue || item.searchString.includes(searchValue);
-                
-                // 🔥 EKSİK OLAN 2. KISIM: Statü (Durum) Eşleşmesi
                 const matchesStatus = (selectedStatus === 'all' || item.status === selectedStatus);
 
-                // 3. Sekme Eşleşmesi
                 let matchesTab = false;
                 const isFinished = ['completed', 'cancelled', 'client_approval_closed', 'client_no_response_closed'].includes(item.status);
                 const isAccrualTask = String(item.taskType) === '53';
@@ -392,7 +386,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
 
-                // 🔥 EKSİK OLAN 3. KISIM: Sonuçta matchesStatus'ü de dahil et
                 return matchesSearch && matchesStatus && matchesTab;
             });
 
@@ -428,14 +421,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let valA = a[key];
                 let valB = b[key];
 
-                // 🔥 ÇÖZÜM 2a: Öncelik (Priority) Mantıksal Sıralaması
                 if (key === 'priority') {
-                    // Kelimelere sayısal bir ağırlık veriyoruz ki alfabetik değil, önem sırasına göre dizilsin
                     const priorityWeight = { 'yüksek': 3, 'high': 3, 'normal': 2, 'düşük': 1, 'low': 1 };
                     const pA = priorityWeight[String(valA || 'normal').toLowerCase()] || 0;
                     const pB = priorityWeight[String(valB || 'normal').toLowerCase()] || 0;
-                    
-                    // asc (Artan) sıralamada Yüksek(3) olanlar en üstte çıksın
                     return (pB - pA) * multiplier; 
                 }
 
@@ -444,21 +433,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 if (isEmptyA && isEmptyB) return 0;
 
-                // 🔥 ÇÖZÜM 2b: Tarih Objelerinin Matematiksel Olarak Kıyaslanması
                 const isDateColumn = key.toLowerCase().includes('due') || key.toLowerCase().includes('date') || key.toLowerCase().includes('obj') || key.toLowerCase().includes('at');
 
                 if (isDateColumn) {
-                    if (isEmptyA) return 1; // Tarihi boş olanları her zaman tablonun en altına at
+                    if (isEmptyA) return 1;
                     if (isEmptyB) return -1;
-                    
-                    // JS Date objesinin Milisaniye değeri üzerinden zaman kıyası
                     const timeA = new Date(valA).getTime();
                     const timeB = new Date(valB).getTime();
-                    
                     return (timeA < timeB ? -1 : (timeA > timeB ? 1 : 0)) * multiplier;
                 }
 
-                // Diğer Metin Kolonları İçin Varsayılan Sıralama
                 if (isEmptyA) return 1; 
                 if (isEmptyB) return -1;
 
@@ -519,12 +503,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const opDueISO = task.operationalDueObj ? task.operationalDueObj.toISOString().slice(0,10) : '';
                 const offDueISO = task.officialDueObj ? task.officialDueObj.toISOString().slice(0,10) : '';
 
-                // 🔥 YENİ: İş ID'si İçin Müvekkil Renklendirme Mantığı (Diğer sayfa ile aynı)
                 let idColorClass = ""; 
                 let idTooltip = "";
                 if (task.client_action_user) {
                     const isApproved = task.client_action_type === 'client_approval';
-                    idColorClass = isApproved ? 'text-success' : 'text-danger'; // Onay: Yeşil, Red: Kırmızı
+                    idColorClass = isApproved ? 'text-success' : 'text-danger';
                     idTooltip = `Müvekkil Portalı: ${task.client_action_user} bu işi ${isApproved ? 'ONAYLADI' : 'REDDETTİ'}.`;
                 }
 
@@ -537,7 +520,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 #${task.id}
                             </div>
                         </td>
-                        <td class="align-middle text-center">${task.originHtml}</td> <!-- 🔥 YENİ EKLENDİ -->
+                        <td class="align-middle text-center">${task.originHtml}</td>
                         <td>
                             <div class="font-weight-bold text-primary">${task.appNo}</div>
                             <div class="small text-dark">${task.recordTitle}</div>
@@ -755,6 +738,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             document.getElementById('saveNewAccrualBtn')?.addEventListener('click', () => this.handleSaveNewAccrual());
 
             document.getElementById('cancelCompleteAccrualBtn')?.addEventListener('click', () => this.closeModal('completeAccrualTaskModal'));
+            // 🔥 YENİ: Tahakkuk oluşturmadan taslak kaydetme butonu
+            document.getElementById('saveDraftAccrualBtn')?.addEventListener('click', () => this.handleSaveAccrualDraft());
             document.getElementById('submitCompleteAccrualBtn')?.addEventListener('click', () => this.handleCompleteAccrualSubmission());
             document.getElementById('batchAssignBtn')?.addEventListener('click', () => this.openAssignTaskModal());
             
@@ -781,7 +766,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             this.taskDetailManager.showLoading();
 
             try {
-                // 🔥 Supabase: Görevi Çek
                 const taskResult = await taskService.getTaskById(taskId);
                 if (!taskResult.success) {
                     this.taskDetailManager.showError('Bu iş kaydı bulunamadı.');
@@ -790,7 +774,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const task = taskResult.data;
                 modalTitle.textContent = `İş Detayı (${task.id})`;
 
-                // 🔥 Supabase: İlişkili Portföyü Çek
                 let ipRecord = null;
                 if (task.relatedIpRecordId) {
                     try {
@@ -807,7 +790,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const transactionType = this.transactionTypesMap.get(task.taskType);
                 const assignedUser = this.usersMap.get(task.assignedTo_uid);
                 
-                // 🔥 Supabase: Bu işe ait tahakkukları çek
                 const accResult = await accrualService.getAccrualsByTaskId(task.id);
                 const relatedAccruals = accResult.success ? accResult.data : [];
 
@@ -900,21 +882,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         async deleteTask(taskId) {
-            // Kullanıcıya nelerin silineceğini anlatan detaylı ve alt alta uyarı mesajı
             const confirmMessage = `DİKKAT: Bu görevi silmek üzeresiniz!\n\nBu işlem sonucunda aşağıdakiler sistemden KALICI OLARAK silinecektir:\n1. Bu görev ve göreve ait tüm detaylar.\n2. Bu göreve yüklenmiş tüm evraklar (EPATS belgeleri vb.).\n3. Bu göreve bağlı oluşturulmuş tüm "Resmi İşlemler (Transactions)" ve işlem belgeleri.\n4. Bu göreve bağlı kesilmiş tüm "Ek Tahakkuklar" ve fatura/dekont dosyaları.\n\nNot: Güvenlik amacıyla görev silinme logu sistemde tutulacaktır.\n\nBunu onaylıyor musunuz? Bu işlem kesinlikle geri alınamaz!`;
             if (confirm(confirmMessage)) {
                 let loader = window.showSimpleLoading ? window.showSimpleLoading('Sistemden Tamamen Siliniyor...') : null;
                 
                 try {
-                    const storageToEmpty = new Set(); // Silinecek fiziksel dosyaların yolları burada toplanacak
+                    const storageToEmpty = new Set();
 
-                    // 1. ADIM: GÖREVİN KENDİ BELGELERİNİ (TASK DOCUMENTS) BUL
                     const { data: taskDocs } = await supabase.from('task_documents').select('document_url').eq('task_id', String(taskId));
                     if (taskDocs) taskDocs.forEach(d => {
                         if (d.document_url && d.document_url.includes('/documents/')) storageToEmpty.add(decodeURIComponent(d.document_url.split('/documents/')[1]));
                     });
 
-                    // 2. ADIM: GÖREVE BAĞLI İŞLEMLERİ (TRANSACTIONS) VE BELGELERİNİ BUL
                     const { data: transactions } = await supabase.from('transactions').select('id').eq('task_id', String(taskId));
                     if (transactions && transactions.length > 0) {
                         const txIds = transactions.map(t => t.id);
@@ -922,11 +901,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (txDocs) txDocs.forEach(d => {
                             if (d.document_url && d.document_url.includes('/documents/')) storageToEmpty.add(decodeURIComponent(d.document_url.split('/documents/')[1]));
                         });
-                        // Veritabanından İşlemleri Sil
                         await supabase.from('transactions').delete().in('id', txIds);
                     }
 
-                    // 3. ADIM: GÖREVE BAĞLI TAHAKKUKLARI (ACCRUALS) VE BELGELERİNİ BUL
                     const { data: accruals } = await supabase.from('accruals').select('id').eq('task_id', String(taskId));
                     if (accruals && accruals.length > 0) {
                         const accIds = accruals.map(a => a.id);
@@ -934,18 +911,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (accDocs) accDocs.forEach(d => {
                             if (d.document_url && d.document_url.includes('/documents/')) storageToEmpty.add(decodeURIComponent(d.document_url.split('/documents/')[1]));
                         });
-                        // Veritabanından Tahakkukları Sil
                         await supabase.from('accruals').delete().in('id', accIds);
                     }
 
-                    // 4. ADIM: STORAGE'DAKİ (BULUTTAKİ) TÜM FİZİKSEL DOSYALARI TEK SEFERDE UÇUR!
                     if (storageToEmpty.size > 0) {
                         const filePathsArray = Array.from(storageToEmpty);
                         const { error: storageError } = await supabase.storage.from('documents').remove(filePathsArray);
                         if (storageError) console.warn("Storage silme uyarıları:", storageError);
                     }
 
-                    // 5. ADIM: EN SON GÖREVİN KENDİSİNİ SİL (DB Trigger'ı ile diğer kalan tablolar otomatik temizlenir)
                     const { error: taskError } = await supabase.from('tasks').delete().eq('id', String(taskId));
                     if (taskError) throw taskError;
                     
@@ -977,7 +951,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 };
 
                 let epatsDoc = getEpats(this.currentTaskForAccrual);
-                const parentId = this.currentTaskForAccrual.transactionId || null; // Supabase tarafında parent takibi transaction tablosundan yapılır genelde
+                const parentId = this.currentTaskForAccrual.transactionId || null;
                 
                 if (!epatsDoc && parentId) {
                     try {
@@ -1010,8 +984,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             let loader = window.showSimpleLoading ? window.showSimpleLoading('Tahakkuk Kaydediliyor') : null;
 
-            // 🔥 ÇÖZÜM: Manuel dosya yükleme kodları tamamen silindi!
-            // Tüm veriyi (seçilen files dahil) doğrudan Merkezi Servise yolluyoruz.
             const newAccrual = {
                 taskId: this.currentTaskForAccrual.id,
                 taskTitle: this.currentTaskForAccrual.title,
@@ -1021,7 +993,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             };
 
             try {
-                // Her şeyi servis otomatik yapacak (ID üretme, dosya yükleme, veritabanı yazma)
                 const res = await accrualService.addAccrual(newAccrual); 
                 if (loader) loader.hide();
 
@@ -1065,7 +1036,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 if (parentId) {
                     try {
-                        // 🔥 1. DÜZELTME: Veritabanı şemasında olmayan 'documents' kolonu select sorgusundan çıkarıldı! (400 Hatası Çözümü)
                         const { data: pTask } = await supabase.from('tasks').select('details').eq('id', String(parentId)).single();
                         
                         let epatsDoc = null;
@@ -1098,6 +1068,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 }
 
+                const autoFillTaskOwner = () => {
+                    const taskOwnerId = task.task_owner_id || task.relatedPartyId || detailsObj.relatedPartyId || detailsObj.applicant_id;
+                    if (taskOwnerId && this.allPersons) {
+                        const foundPerson = this.allPersons.find(p => String(p.id) === String(taskOwnerId));
+                        if (foundPerson) {
+                            setTimeout(() => {
+                                this.completeTaskFormManager.selectedTpParty = foundPerson;
+                                this.completeTaskFormManager.manualSelectDisplay('compTpInvoiceParty', foundPerson);
+                                this.completeTaskFormManager.checkSasRequirement(foundPerson);
+                                this.completeTaskFormManager.calculateTotal();
+                            }, 50);
+                        }
+                    }
+                };
+
                 const targetAccrualId = task.targetAccrualId || task.target_accrual_id || detailsObj.target_accrual_id; 
                 if (targetAccrualId) {
                     try {
@@ -1123,26 +1108,95 @@ document.addEventListener('DOMContentLoaded', async () => {
                     } catch (e) {
                         console.warn('Target accrual fetch error:', e);
                     }
-                } else {
-                    // 🔥 2. DÜZELTME: Veritabanı şemasındaki `task_owner_id` kullanılarak kişi formu otomatik dolduruluyor
-                    const taskOwnerId = task.task_owner_id || task.relatedPartyId || detailsObj.relatedPartyId || detailsObj.applicant_id;
-                    if (taskOwnerId && this.allPersons) {
-                        const foundPerson = this.allPersons.find(p => String(p.id) === String(taskOwnerId));
-                        if (foundPerson) {
-                            setTimeout(() => {
-                                // 'comp' öneki İşlerim sayfasındaki modal için kullanılır
-                                this.completeTaskFormManager.selectedTpParty = foundPerson;
-                                this.completeTaskFormManager.manualSelectDisplay('compTpInvoiceParty', foundPerson);
-                                this.completeTaskFormManager.checkSasRequirement(foundPerson);
-                                this.completeTaskFormManager.calculateTotal();
-                            }, 50);
-                        }
+                } else if (detailsObj.draft_accrual) {
+                    // 🔥 YENİ: Daha önce kaydedilen taslak form verilerini geri yükle
+                    this.completeTaskFormManager.setData(detailsObj.draft_accrual);
+                    if (!detailsObj.draft_accrual.tpInvoiceParty && !detailsObj.draft_accrual.tp_invoice_party_id) {
+                        autoFillTaskOwner();
                     }
+                } else {
+                    autoFillTaskOwner();
                 }
             }
 
             const modal = document.getElementById('completeAccrualTaskModal');
             if(modal) modal.classList.add('show');
+        }
+
+        // 🔥 YENİ: Tahakkuk Oluşturmadan Form Verilerini Taslak Olarak Kaydetme
+        async handleSaveAccrualDraft() {
+            const taskId = document.getElementById('targetTaskIdForCompletion')?.value;
+            const task = this.allTasks.find(t => String(t.id) === String(taskId));
+            if (!task) return;
+
+            const btn = document.getElementById('saveDraftAccrualBtn');
+            if (btn) btn.disabled = true;
+
+            const result = this.completeTaskFormManager.getData({ isDraft: true });
+            if (!result.success) {
+                showNotification(result.error, 'error');
+                if (btn) btn.disabled = false;
+                return;
+            }
+
+            let loader = window.showSimpleLoading ? window.showSimpleLoading('Taslak Kaydediliyor') : null;
+
+            try {
+                const formData = result.data || {};
+                const rawFiles = Array.isArray(formData.files) ? formData.files : [];
+                const hasLocalFile = rawFiles.some(f => typeof File !== 'undefined' && f instanceof File);
+                const serializableFiles = rawFiles.filter(f => f && !(typeof File !== 'undefined' && f instanceof File));
+
+                const draftPayload = {
+                    ...formData,
+                    files: serializableFiles,
+                    savedAt: new Date().toISOString()
+                };
+
+                let detailsObj = {};
+                if (task.details) {
+                    if (typeof task.details === 'string') {
+                        try { detailsObj = JSON.parse(task.details); } catch (e) { detailsObj = {}; }
+                    } else {
+                        detailsObj = { ...task.details };
+                    }
+                }
+
+                detailsObj.draft_accrual = draftPayload;
+
+                const { error: updateErr } = await supabase
+                    .from('tasks')
+                    .update({
+                        details: detailsObj,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', String(taskId));
+
+                if (updateErr) throw updateErr;
+
+                await supabase.from('task_history').insert([{
+                    task_id: String(taskId),
+                    action: 'Tahakkuk form verileri taslak olarak kaydedildi (tahakkuk oluşturulmadı).',
+                    user_id: this.currentUser?.uid || this.currentUser?.id || null,
+                    created_at: new Date().toISOString()
+                }]);
+
+                if (loader) loader.hide();
+                const msg = hasLocalFile
+                    ? 'Form verileri taslak olarak kaydedildi. (Not: Yeni seçilen dosyalar kesin tahakkuk oluşturma aşamasında yüklenir.)'
+                    : 'Form verileri taslak olarak kaydedildi. Tahakkuk henüz oluşturulmadı.';
+                showNotification(msg, 'success');
+
+                this.closeModal('completeAccrualTaskModal');
+                await this.loadAllData();
+
+            } catch (e) {
+                if (loader) loader.hide();
+                console.error('Taslak kaydetme hatası:', e);
+                showNotification('Taslak kaydedilirken hata oluştu: ' + e.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
         }
 
         async handleCompleteAccrualSubmission() {
@@ -1165,7 +1219,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             let detailsObj = {};
             if (task.details) {
                 if (typeof task.details === 'string') { try { detailsObj = JSON.parse(task.details); } catch(e) {} } 
-                else { detailsObj = task.details; }
+                else { detailsObj = { ...task.details }; }
             }
             
             const targetAccrualId = task.targetAccrualId || task.target_accrual_id || detailsObj.target_accrual_id;
@@ -1180,7 +1234,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 } catch(e) {}
             }
 
-            // 🔥 YİNE MANUEL YÜKLEME YOK: Servise emanet ediyoruz
             const basePayload = {
                 taskId: targetTaskId, 
                 taskTitle: targetTaskTitle,
@@ -1200,6 +1253,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     
                     currentAccrualId = addRes.data.id;
                     await taskService.updateTask(taskId, { target_accrual_id: currentAccrualId });
+                }
+
+                // 🔥 YENİ: Kesin tahakkuk oluştuğu için varsa eski taslak verisini temizle
+                if (detailsObj.draft_accrual) {
+                    delete detailsObj.draft_accrual;
+                    await supabase.from('tasks').update({ details: detailsObj }).eq('id', String(taskId));
                 }
 
                 let historyArray = task.history ? [...task.history] : [];
@@ -1270,6 +1329,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 worksheet.columns = [
                     { header: 'İş No', key: 'id', width: 15 },
+                    { header: 'Menşe', key: 'originDisplay', width: 20 },
                     { header: 'İlgili Kayıt', key: 'relatedRecord', width: 30 },
                     { header: 'İş Tipi', key: 'taskTypeDisplay', width: 25 },
                     { header: 'Konu', key: 'title', width: 40 },
@@ -1288,6 +1348,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 dataToExport.forEach(task => {
                     worksheet.addRow({
                         id: task.id,
+                        originDisplay: task.originDisplay || '-',
                         relatedRecord: task.appNo,
                         taskTypeDisplay: task.taskTypeDisplay,
                         title: task.title || '-',
@@ -1330,12 +1391,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             container: 'table',
             rowSelector: 'tbody tr',
             dateFields: [
-                // 🔥 ÇÖZÜM: Sadece Resmi Son Tarihi dikkate al
                 { name: 'officialDue', selector: '[data-field="officialDue"]' }
             ],
             strategy: 'earliest',
             applyTo: 'cell',
-            // 🔥 ÇÖZÜM: Renklendirmeyi ve kalan gün etiketini Resmi Son Tarih hücresine bas
             addBadgeTo: '[data-field="officialDue"]', 
             showLegend: true
         });

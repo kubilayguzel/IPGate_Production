@@ -65,7 +65,8 @@ serve(async (req: Request) => {
     }
 
     const brandName = viewData?.brand_name || record.details?.iprecordTitle || record.title || "-";
-    const appNo = viewData?.application_number || viewData?.registration_number || record.details?.iprecordApplicationNo || record.details?.applicationNo || "-";
+    let appNo = viewData?.application_number || viewData?.registration_number || record.details?.iprecordApplicationNo || record.details?.applicationNo || "";
+    if (appNo === "-") appNo = "";
     const applicantNames = viewData?.applicant_names || "-";
     const taskTypeId = String(record.task_type_id || '');
     
@@ -95,70 +96,99 @@ serve(async (req: Request) => {
     if (commonErr) console.error(`[MAIL-DEBUG-COUNTRY] ❌ Common tablosu çekme hatası:`, commonErr);
     
     const origin = (viewData?.origin || "").toUpperCase().trim();
+    const ownCountryCode = String(viewData?.country_code || "").toUpperCase().trim();
     const isWipoOrAripo = ["WIPO", "ARIPO"].some(o => origin.includes(o));
-    const isYurtdisi = ["YURTDIŞI", "YURT DIŞI"].some(o => origin.includes(o));
+    const isYurtdisi = !isWipoOrAripo && (
+        ["YURTDIŞI", "YURT DIŞI", "FOREIGN", "ULUSAL"].some(o => origin.includes(o)) ||
+        (ownCountryCode !== "" && !["TR", "TUR", "TURKEY", "TÜRKİYE"].includes(ownCountryCode))
+    );
     const showCountry = isWipoOrAripo || isYurtdisi;
-    
-    console.log(`[MAIL-DEBUG-COUNTRY] 3. Origin Kontrolü -> İşlenmiş Origin: "${origin}", WIPO/ARIPO mu?: ${isWipoOrAripo}, Ülke Gösterilecek mi?: ${showCountry}`);
+
+    // Common tablosundaki ülke listesini güvenli ayrıştır
+    const rawCommonCountries = typeof commonData?.data === 'string'
+        ? JSON.parse(commonData.data)
+        : commonData?.data;
+    const countryList = rawCommonCountries?.list || rawCommonCountries || [];
+
+    const resolveCountryName = (code: string) => {
+        const cleanCode = String(code || "").toUpperCase().trim();
+        if (!cleanCode) return "";
+        if (Array.isArray(countryList)) {
+            const found = countryList.find((c: any) =>
+                String(c.code || c.iso2 || "").toUpperCase() === cleanCode
+            );
+            if (found && (found.tr || found.name)) {
+                return String(found.tr || found.name).toLocaleUpperCase('tr-TR');
+            }
+        }
+        return cleanCode;
+    };
+
+    const ownCountryName = (ownCountryCode && !["TR", "TUR", "TURKEY", "TÜRKİYE"].includes(ownCountryCode))
+        ? resolveCountryName(ownCountryCode)
+        : "";
+
+    // Child kayıtta IR numarası boş kalmışsa parent kayıttan tamamla
+    let irNo = String(viewData?.wipo_ir || viewData?.aripo_ir || "").trim();
+    if (!irNo && viewData?.parent_id && isWipoOrAripo) {
+        const { data: parentRec } = await supabaseAdmin
+            .from('ip_records')
+            .select('wipo_ir, aripo_ir')
+            .eq('id', viewData.parent_id)
+            .maybeSingle();
+        if (parentRec) {
+            irNo = String(parentRec.wipo_ir || parentRec.aripo_ir || "").trim();
+        }
+    }
+
+    // 🔥 appNo değerini WIPO/ARIPO ve Yurtdışı Ulusal kayıtlar için otomatik zenginleştir
+    if (isWipoOrAripo) {
+        const baseNo = appNo && irNo && appNo !== irNo
+            ? `${appNo} / IR ${irNo}`
+            : (irNo ? `IR ${irNo}` : (appNo || "IR No Yok"));
+        const originBadge = ownCountryName ? `${origin} - ${ownCountryName}` : origin;
+        appNo = `${baseNo} (${originBadge})`;
+    } else if (isYurtdisi && ownCountryName) {
+        appNo = appNo ? `${appNo} (${ownCountryName})` : `(${ownCountryName})`;
+    } else {
+        appNo = appNo || "-";
+    }
+
+    console.log(`[MAIL-DEBUG-COUNTRY] 3. Origin: "${origin}", Formatlanmış appNo: "${appNo}"`);
 
     let countryInfoHtml = "";
     if (showCountry) {
         let countryCodes: string[] = [];
 
         if (isWipoOrAripo) {
-            // WIPO veya ARIPO ise Child kayıtları bul (parent_id veya wipo_ir/aripo_ir üzerinden)
-            console.log(`[MAIL-DEBUG-COUNTRY] 3.1 WIPO/ARIPO Child Ülkeleri Aranıyor. Parent ID: ${targetIpRecordId}`);
-            
-            let orQuery = `parent_id.eq.${targetIpRecordId}`;
-            if (viewData?.wipo_ir) orQuery += `,wipo_ir.eq."${viewData.wipo_ir}"`;
-            if (viewData?.aripo_ir) orQuery += `,aripo_ir.eq."${viewData.aripo_ir}"`;
-
-            const { data: childRecords, error: childErr } = await supabaseAdmin
-                .from('ip_records')
-                .select('country_code')
-                .or(orQuery);
-
-            if (childErr) {
-                console.error(`[MAIL-DEBUG-COUNTRY] ❌ Child kayıtları çekme hatası:`, childErr);
-            } else if (childRecords && childRecords.length > 0) {
-                // Null olmayan ülke kodlarını al ve listeye ekle
-                countryCodes = childRecords.map(c => c.country_code).filter(Boolean);
-                console.log(`[MAIL-DEBUG-COUNTRY] 3.2 Bulunan Child Ülke Kodları:`, countryCodes);
+            // Eğer bu kayıt zaten tekil bir Child ülke kaydıysa sadece kendi ülkesini göster;
+            // Parent kayıtsa (kendi country_code alanı boşsa) tüm bağlı child ülkeleri listele.
+            if (ownCountryCode) {
+                countryCodes = [ownCountryCode];
             } else {
-                console.log(`[MAIL-DEBUG-COUNTRY] 3.2 DİKKAT: WIPO/ARIPO için child ülke kodu bulunamadı!`);
-            }
-        } else if (isYurtdisi && viewData?.country_code) {
-            // Yurtdışı Ulusal ise direkt kendi kodunu al
-            countryCodes = [viewData.country_code];
-        }
+                let orQuery = `parent_id.eq.${targetIpRecordId}`;
+                if (irNo && origin.includes("WIPO")) orQuery += `,wipo_ir.eq."${irNo}"`;
+                if (irNo && origin.includes("ARIPO")) orQuery += `,aripo_ir.eq."${irNo}"`;
 
-        // Aynı ülkeden 2 tane yazmasını önlemek için listeyi tekilleştir
-        countryCodes = [...new Set(countryCodes)];
-        
-        console.log(`[MAIL-DEBUG-COUNTRY] 4. Common Data Var mı?:`, !!commonData?.data);
-        
-        const countryList = commonData?.data?.list || commonData?.data || [];
-        const countryNames: string[] = [];
+                const { data: childRecords, error: childErr } = await supabaseAdmin
+                    .from('ip_records')
+                    .select('country_code')
+                    .or(orQuery);
 
-        // Tüm toplanan ülke kodlarını Türkçe isimlerine çevir
-        for (const code of countryCodes) {
-            let cName = code;
-            if (Array.isArray(countryList)) {
-                const found = countryList.find((c: any) => c.code === code || c.iso2 === code);
-                if (found && (found.tr || found.name)) {
-                    cName = found.tr || found.name; 
+                if (!childErr && childRecords && childRecords.length > 0) {
+                    countryCodes = childRecords.map(c => c.country_code).filter(Boolean);
                 }
             }
-            countryNames.push(cName.toLocaleUpperCase('tr-TR'));
+        } else if (isYurtdisi && ownCountryCode) {
+            countryCodes = [ownCountryCode];
         }
-        
+
+        countryCodes = [...new Set(countryCodes)];
+        const countryNames = countryCodes.map(resolveCountryName).filter(Boolean);
+
         if (countryNames.length > 0) {
-            // Ülkeleri virgülle ayırarak tek bir metin haline getir (Örn: ALMANYA, FRANSA)
             const finalCountryText = countryNames.join(', ');
             countryInfoHtml = `<p style="margin: 0 0 8px 0;"><strong>Ülke:</strong> <span style="color: #333;">${finalCountryText}</span></p>`;
-            console.log(`[MAIL-DEBUG-COUNTRY] 5. Üretilen HTML: ${countryInfoHtml}`);
-        } else {
-            console.log(`[MAIL-DEBUG-COUNTRY] 5. Ülke HTML Üretilmedi. Geçerli ülke kodu bulunamadı.`);
         }
     }
 

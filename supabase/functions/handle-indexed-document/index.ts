@@ -119,9 +119,65 @@ serve(async (req: Request) => {
     }
 
     const brandName = viewData?.brand_name || "-";
-    const appNo = viewData?.application_number || viewData?.registration_number || "-";
     const applicantNames = viewData?.applicant_names || "-";
     const isPortfolio = viewData?.record_owner_type === 'self';
+
+    // 🔥 WIPO / ARIPO ve Yurtdışı kayıtlar için IR No + Ülke Adı formatlaması
+    let appNo = viewData?.application_number || viewData?.registration_number || "";
+    const originVal = String(viewData?.origin || "").toUpperCase().trim();
+    const countryCode = String(viewData?.country_code || "").toUpperCase().trim();
+    let irNo = String(viewData?.wipo_ir || viewData?.aripo_ir || "").trim();
+
+    // Child kayıtta IR numarası boş kalmışsa parent kayıttan tamamla
+    if (!irNo && viewData?.parent_id && ["WIPO", "ARIPO"].some(o => originVal.includes(o))) {
+        const { data: parentRec } = await supabaseAdmin
+            .from('ip_records')
+            .select('wipo_ir, aripo_ir')
+            .eq('id', viewData.parent_id)
+            .maybeSingle();
+        if (parentRec) {
+            irNo = String(parentRec.wipo_ir || parentRec.aripo_ir || "").trim();
+        }
+    }
+
+    let countryName = countryCode;
+    if (countryCode && !["TR", "TUR", "TURKEY", "TÜRKİYE"].includes(countryCode)) {
+        const { data: commonCountries } = await supabaseAdmin
+            .from('common')
+            .select('data')
+            .eq('id', 'countries')
+            .maybeSingle();
+        const rawData = typeof commonCountries?.data === 'string'
+            ? JSON.parse(commonCountries.data)
+            : commonCountries?.data;
+        const countryList = rawData?.list || rawData || [];
+        if (Array.isArray(countryList)) {
+            const found = countryList.find((c: any) =>
+                String(c.code || c.iso2 || "").toUpperCase() === countryCode
+            );
+            if (found && (found.tr || found.name)) {
+                countryName = String(found.tr || found.name).toLocaleUpperCase('tr-TR');
+            }
+        }
+    }
+
+    const isWipoOrAripo = ["WIPO", "ARIPO"].some(o => originVal.includes(o));
+    const isForeignNational = !isWipoOrAripo && (
+        ["YURTDIŞI", "YURT DIŞI", "FOREIGN", "ULUSAL"].some(o => originVal.includes(o)) ||
+        (countryCode !== "" && !["TR", "TUR", "TURKEY", "TÜRKİYE"].includes(countryCode))
+    );
+
+    if (isWipoOrAripo) {
+        const baseNo = appNo && irNo && appNo !== irNo
+            ? `${appNo} / IR ${irNo}`
+            : (irNo ? `IR ${irNo}` : (appNo || "IR No Yok"));
+        const originBadge = countryName ? `${originVal} - ${countryName}` : originVal;
+        appNo = `${baseNo} (${originBadge})`;
+    } else if (isForeignNational && countryName) {
+        appNo = appNo ? `${appNo} (${countryName})` : `(${countryName})`;
+    } else {
+        appNo = appNo || "-";
+    }
 
     let tebligDate = new Date();
     if (record.teblig_tarihi) {

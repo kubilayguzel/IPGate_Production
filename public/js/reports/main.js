@@ -1,6 +1,7 @@
 import { OppositionReport } from './OppositionReport.js';
 import { ClientTasksReport } from './ClientTasksReport.js';
-// YENİ EKLENEN IMPORT:
+import { FinancialReconciliationReport } from './FinancialReconciliationReport.js';
+import { ClientReceivablesReport } from './ClientReceivablesReport.js';
 import { ClientReportAdminManager } from './ClientReportAdminManager.js';
 
 class MainReportController {
@@ -11,13 +12,22 @@ class MainReportController {
         // SİSTEMDEKİ TÜM RAPORLAR BURAYA KAYIT EDİLİR
         this.reportStrategies = {
             'opposition_report': new OppositionReport(),
-            'client_tasks_report': new ClientTasksReport()
+            'client_tasks_report': new ClientTasksReport(),
+            'financial_reconciliation_report': new FinancialReconciliationReport(),
+            'client_receivables_report': new ClientReceivablesReport()
         };
 
         this.init();
         
-        // YENİ EKLENEN: Müvekkil Özel Rapor Yöneticisini Başlat
+        // Müvekkil Özel Rapor Yöneticisini Başlat
         this.clientReportAdminManager = new ClientReportAdminManager();
+    }
+
+    _cleanupStrategyArtifacts() {
+        document.getElementById('clientTasksPager')?.remove();
+        document.getElementById('finRecSummaryBanner')?.remove();
+        document.getElementById('clientRecDashboardArea')?.remove();
+        document.getElementById('oppReportTabs')?.remove();
     }
 
     init() {
@@ -29,8 +39,12 @@ class MainReportController {
             
             if (this.currentStrategy) {
                 document.getElementById('reportResultsCard').style.display = 'none';
-                document.getElementById('clientTasksPager')?.remove();
-                document.getElementById('oppReportTabs')?.remove();
+                this._cleanupStrategyArtifacts();
+
+                // PDF buton metnini varsayılana döndür (ilgili rapor kendi renderTable içinde özelleştirebilir)
+                const pdfBtn = document.getElementById('btnExportPDF');
+                if (pdfBtn) pdfBtn.innerHTML = '<i class="fas fa-file-pdf mr-1"></i> PDF İndir';
+
                 document.getElementById('dynamicFilterArea').style.display = 'flex';
                 this.currentStrategy.renderFilters('dynamicFilterArea');
             }
@@ -56,6 +70,7 @@ class MainReportController {
         try {
             await strategyInstance.fetchData();
             if (generationId !== this._generationId || this.currentStrategy !== strategyInstance) return;
+            this._cleanupStrategyArtifacts();
             strategyInstance.renderTable('reportResultsCard', 'dynamicReportThead', 'dynamicReportTbody');
             document.getElementById('reportResultsCard').style.display = 'block';
         } catch (error) {
@@ -63,8 +78,15 @@ class MainReportController {
             if (generationId === this._generationId && this.currentStrategy === strategyInstance) alert("Hata: " + error.message);
         } finally {
             if (generationId === this._generationId && this.currentStrategy === strategyInstance) {
-              btn.disabled = false;
-              btn.innerHTML = strategyInstance instanceof ClientTasksReport ? 'Üret' : '<i class="fas fa-play mr-2"></i> Raporu Üret';
+                btn.disabled = false;
+                const compactBtn = (
+                    strategyInstance instanceof ClientTasksReport ||
+                    strategyInstance instanceof FinancialReconciliationReport ||
+                    strategyInstance instanceof ClientReceivablesReport
+                );
+                btn.innerHTML = compactBtn
+                    ? '<i class="fas fa-play mr-1"></i> Üret'
+                    : '<i class="fas fa-play mr-2"></i> Raporu Üret';
             }
         }
     }

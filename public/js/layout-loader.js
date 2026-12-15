@@ -1,7 +1,7 @@
 // public/js/layout-loader.js
 
 const LAYOUT_CACHE_KEY = 'app_layout_v2_html';
-const MENU_CACHE_KEY = 'app_layout_v2_menu';
+const MENU_CACHE_KEY = 'app_layout_v3_menu';
 
 const menuItems = [
   { id: 'dashboard', text: 'Dashboard', link: 'dashboard.html', icon: 'fas fa-tachometer-alt', category: 'Ana Menü' },
@@ -15,7 +15,7 @@ const menuItems = [
   { id: 'price-lists', text: 'Ücret Tarifeleri', link: 'price-lists.html', icon: 'fas fa-tags', category: 'Finans' }, // 🔥 YENİ EKLENEN MENÜ KALEMİ
   { id: 'indexing', text: 'Belge İndeksleme', link: 'bulk-indexing-page.html', icon: 'fas fa-folder-open', category: 'Araçlar' },
   { id: 'bulletin-management-accordion', text: 'Bülten Yönetimi', icon: 'fas fa-book', category: 'Araçlar', subItems: [{ id: 'bulletin-upload', text: 'Bülten Yükleme/Silme', link: 'bulletin-upload.html' }, { id: 'bulletin-search', text: 'Bülten Sorgulama', link: 'bulletin-search.html' }, { id: 'bulletin-scraper', text: 'Bülten Scrape', link: 'bulletin-scraper.html' }] },
-  { id: 'monitoring-accordion', text: 'İzleme', icon: 'fas fa-eye', category: 'Araçlar', subItems: [{ id: 'trademark-similarity-search', text: 'Marka İzleme', link: 'trademark-similarity-search.html' }, { id: 'monitoring-trademarks', text: 'Marka İzleme Listesi', link: 'monitoring-trademarks.html' }] },
+  { id: 'monitoring-accordion', text: 'İzleme', icon: 'fas fa-eye', category: 'Araçlar', subItems: [{ id: 'trademark-similarity-search', text: 'Marka İzleme', link: 'trademark-similarity-search.html' }, { id: 'monitoring-trademarks', text: 'Marka İzleme Listesi', link: 'monitoring-trademarks.html' }, { id: 'infringement-analysis', text: 'İhlal Analizi', link: 'infringement-analysis.html' }] },
   { id: 'reports', text: 'Raporlar', link: 'reports.html', icon: 'fas fa-chart-line', category: 'Araçlar' },
   { id: 'settings', text: 'Ayarlar', link: '#', icon: 'fas fa-cog', category: 'Araçlar', disabled: true }
 ];

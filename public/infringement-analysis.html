@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPGATE - İhlal Analizi ve Taklit Ürün İstihbaratı</title>
+
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="stylesheet" href="./css/shared-styles.css">
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #2c3e50;
+            background-color: #f4f7fa;
+            overflow-x: hidden;
+        }
+        .page-wrapper {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow-y: auto;
+            padding-top: 80px;
+        }
+        .main-container {
+            width: 100%;
+            max-width: 1560px;
+            margin: 0 auto;
+            padding: 20px 28px 40px 28px;
+        }
+        .hero-card {
+            background: #fff;
+            border-radius: 16px;
+            padding: 20px 26px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.035);
+            margin-bottom: 18px;
+        }
+        .hero-title {
+            font-size: 1.65em;
+            font-weight: 800;
+            color: #1e3c72;
+            margin-bottom: 2px;
+        }
+        .hero-subtitle {
+            color: #6c7a89;
+            font-size: 0.92em;
+            margin-bottom: 0;
+        }
+        .profile-banner {
+            background: #f8fafd;
+            border: 1px solid #dce5f4;
+            border-left: 4px solid #1e3c72;
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-top: 14px;
+        }
+        .inline-criteria-box {
+            background: #fcfdff;
+            border: 1px solid #d9e2ef;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-top: 12px;
+        }
+        .kpi-card {
+            background: #fff;
+            border-radius: 12px;
+            padding: 13px 16px;
+            border: 1px solid #e7ecf3;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.025);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            height: 100%;
+        }
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 14px rgba(30,60,114,0.08);
+        }
+        .kpi-card.active-kpi {
+            background: #f0f6ff;
+            border-color: #1e3c72;
+        }
+        .kpi-label {
+            font-size: 0.75em;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: #6c7a89;
+        }
+        .kpi-val {
+            font-size: 1.55em;
+            font-weight: 800;
+            color: #1a2b4c;
+            line-height: 1.15;
+            margin-top: 3px;
+        }
+        .card-panel {
+            background: #fff;
+            border-radius: 14px;
+            border: none;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.035);
+            margin-bottom: 18px;
+        }
+        .finding-thumb {
+            width: 64px;
+            height: 64px;
+            border-radius: 8px;
+            object-fit: contain;
+            background: #f8f9fb;
+            border: 1px solid #e2e8f0;
+            padding: 2px;
+        }
+        .finding-thumb-placeholder {
+            width: 64px;
+            height: 64px;
+            border-radius: 8px;
+            background: #f1f5f9;
+            border: 1px dashed #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #94a3b8;
+            font-size: 1.2em;
+        }
+        .risk-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.78em;
+            white-space: nowrap;
+        }
+        .risk-critical { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+        .risk-high { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
+        .risk-medium { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+        .risk-low { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+
+        .reason-chip {
+            display: inline-block;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            color: #475569;
+            border-radius: 6px;
+            padding: 2px 7px;
+            font-size: 0.75em;
+            margin: 2px 3px 2px 0;
+        }
+        .paste-zone {
+            border: 2px dashed #93c5fd;
+            background: #f8fbff;
+            border-radius: 10px;
+            padding: 12px;
+            text-align: center;
+        }
+        .table thead th {
+            background-color: #f8f9fa;
+            color: #34495e;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 0.77em;
+            letter-spacing: 0.4px;
+            border-bottom: 2px solid #e9ecef;
+            vertical-align: middle;
+        }
+        .section-badge-title {
+            font-size: 0.85em;
+            font-weight: 800;
+            color: #1e3c72;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid #e5e9f0;
+            padding-bottom: 5px;
+            margin-bottom: 12px;
+        }
+        .help-hint-icon {
+            color: #64748b;
+            cursor: help;
+            font-size: 0.85em;
+            margin-left: 4px;
+        }
+        .modal-footer-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: nowrap;
+        }
+        .modal-footer-actions .btn {
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div id="notification-container" class="notification-container"></div>
+    <div id="layout-placeholder"></div>
+
+    <div class="page-wrapper">
+        <main class="main-container">
+
+            <!-- ÜST BAŞLIK VE AKTİF PROFİL YÖNETİM KARTI -->
+            <div class="hero-card">
+                <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap: 12px;">
+                    <div>
+                        <h1 class="hero-title"><i class="fas fa-shield-alt mr-2 text-primary"></i>İhlal Analizi ve Taklit Ürün İstihbaratı</h1>
+                        <p class="hero-subtitle">Çevrimiçi pazaryerleri, ilan platformları ve saha tespitleri için marka koruma ve delil merkezi</p>
+                    </div>
+                    <div class="d-flex align-items-center" style="gap: 8px;">
+                        <button type="button" class="btn btn-outline-info btn-sm font-weight-bold" id="btnOpenGuideModal" style="border-radius:8px;white-space:nowrap;">
+                            <i class="fas fa-book-open mr-1"></i> Kriter ve Kullanım Rehberi
+                        </button>
+                        <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold" id="btnNewProfile" style="border-radius:8px;white-space:nowrap;">
+                            <i class="fas fa-plus-circle mr-1"></i> Yeni Profil
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold" id="btnEditProfile" style="border-radius:8px;white-space:nowrap;" disabled>
+                            <i class="fas fa-sliders-h mr-1"></i> Detaylı Ayarlar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row align-items-end mt-3">
+                    <div class="col-lg-5 mb-2 mb-lg-0">
+                        <label class="small font-weight-bold text-dark mb-1">Marka Profili</label>
+                        <select id="profileSelector" class="form-control font-weight-bold" style="border-radius: 8px;">
+                            <option value="">Yükleniyor...</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-7 d-flex flex-wrap justify-content-lg-end align-items-center" style="gap: 8px;">
+                        <button type="button" class="btn btn-primary btn-sm font-weight-bold px-3 py-2" id="btnOpenScanModal" style="border-radius:8px;white-space:nowrap;" disabled>
+                            <i class="fas fa-search-location mr-1"></i> Şimdi Tara
+                        </button>
+                        <button type="button" class="btn btn-info btn-sm font-weight-bold text-white px-3 py-2" id="btnAddManualFinding" style="border-radius:8px;white-space:nowrap;" disabled>
+                            <i class="fas fa-camera mr-1"></i> Bulgu Ekle
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm font-weight-bold px-3 py-2" id="btnClearPendingFindings" style="border-radius:8px;white-space:nowrap;" title="Onaylanmış ihlallere dokunmadan inceleme bekleyen eski tarama sonuçlarını temizler">
+                            <i class="fas fa-broom mr-1"></i> Eski Bulguları Temizle
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm font-weight-bold px-3 py-2" id="btnExportInfringementExcel" style="border-radius:8px;white-space:nowrap;" disabled>
+                            <i class="fas fa-file-excel mr-1"></i> Excel
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm font-weight-bold px-3 py-2" id="btnExportInfringementPDF" style="border-radius:8px;white-space:nowrap;" disabled>
+                            <i class="fas fa-file-pdf mr-1"></i> Müvekkil Raporu (PDF)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Seçili Profilin Özet Künyesi -->
+                <div id="activeProfileBanner" class="profile-banner" style="display:none;"></div>
+
+                <!-- Kompakt Hızlı Kriter Düzenleme Alanı -->
+                <div id="inlineCriteriaPanel" class="inline-criteria-box" style="display:none;">
+                    <div class="form-row align-items-end">
+                        <div class="col-md-3 col-sm-6 mb-2">
+                            <label class="small font-weight-bold text-dark mb-1" title="Web ve pazaryerlerinde aranacak marka adı">
+                                Marka Adı <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="inlBrandName" class="form-control form-control-sm font-weight-bold">
+                        </div>
+                        <div class="col-md-3 col-sm-6 mb-2">
+                            <label class="small font-weight-bold text-dark mb-1" title="Genel: Tekil ürün / sabit taban fiyat. Çoklu Parça: Yedek parça / otomotiv / SMK m.7/3-c">
+                                Analiz Modu <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <select id="inlSectorMode" class="form-control form-control-sm">
+                                <option value="general">E-Ticaret Ürün Modu (Standart)</option>
+                                <option value="multi_part">Çoklu Parça / Yedek Parça Modu</option>
+                                <option value="corporate_service">Kurumsal / Hizmet &amp; Firma Unvanı (İnşaat, Emlak, Web)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2 col-sm-6 mb-2">
+                            <label class="small font-weight-bold text-dark mb-1" title="Beklenen en düşük orijinal satış fiyatı (TL). Altındaki fiyatlar risk puanı artırır.">
+                                Min. Fiyat (TRY) <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="number" step="0.01" min="0" id="inlMinPrice" class="form-control form-control-sm" placeholder="Opsiyonel">
+                        </div>
+                        <div class="col-md-4 col-sm-6 mb-2">
+                            <label class="small font-weight-bold text-primary mb-1" title="Sonucun ilgili sektörde sayılması için eşleşmesi gereken kelimeler (virgülle ayırın)">
+                                Bağlam Kelimeleri <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="inlContextKws" class="form-control form-control-sm" placeholder="Örn: kalem, kırtasiye">
+                        </div>
+                        <div class="col-md-4 col-sm-6 mb-2">
+                            <label class="small font-weight-bold text-danger mb-1" title="Bu kelimeleri içeren alakasız ilanlar otomatik elenir (virgülle ayırın)">
+                                Negatif Kelimeler <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="inlNegativeKws" class="form-control form-control-sm" placeholder="Örn: parfüm, kiraz, klavye">
+                        </div>
+                        <div class="col-md-4 col-sm-6 mb-2">
+                            <label class="small font-weight-bold text-success mb-1" title="Yetkili bayi, distribütör veya resmi site adları (virgülle ayırın)">
+                                Yetkili Satıcılar <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="inlWhitelist" class="form-control form-control-sm" placeholder="Virgülle ayırın">
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <div class="custom-control custom-checkbox mb-1">
+                                <input type="checkbox" class="custom-control-input" id="inlExcludeC2C" checked>
+                                <label class="custom-control-label small font-weight-bold text-secondary" for="inlExcludeC2C" title="Dolap, Gardrops, Letgo ve Instagram sonuçlarını taramadan hariç tutar; sadece ticari e-ticaret ve Akakçe/Cimri taranır">
+                                    2. El Sitelerini (Dolap/Letgo) Hariç Tut
+                                </label>
+                            </div>
+                            <div class="d-flex" style="gap:6px;">
+                                <button type="button" class="btn btn-outline-primary btn-sm font-weight-bold flex-fill" id="btnSaveInlineCriteria" style="white-space:nowrap;">
+                                    <i class="fas fa-save mr-1"></i> Kaydet
+                                </button>
+                                <button type="button" class="btn btn-primary btn-sm font-weight-bold flex-fill" id="btnSaveAndRescanInline" style="white-space:nowrap;">
+                                    <i class="fas fa-bolt mr-1"></i> Kaydet ve Tara
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI ÖZET KARTLARI -->
+            <div class="row mb-3" id="kpiRow" style="display:none;">
+                <div class="col-6 col-md-4 col-lg mb-2">
+                    <div class="kpi-card active-kpi" data-kpi-filter="all" style="border-left: 4px solid #1e3c72;">
+                        <div class="kpi-label">Toplam Tespit</div>
+                        <div class="kpi-val" id="kpiTotalCount">0</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg mb-2">
+                    <div class="kpi-card" data-kpi-filter="high_critical" style="border-left: 4px solid #dc3545;">
+                        <div class="kpi-label text-danger">Kritik &amp; Yüksek</div>
+                        <div class="kpi-val text-danger" id="kpiHighRiskCount">0</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4 col-lg mb-2">
+                    <div class="kpi-card" data-kpi-filter="pending_review" style="border-left: 4px solid #f59e0b;">
+                        <div class="kpi-label" style="color:#b45309;">İnceleniyor</div>
+                        <div class="kpi-val" style="color:#b45309;" id="kpiPendingCount">0</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-6 col-lg mb-2">
+                    <div class="kpi-card" data-kpi-filter="report_included" style="border-left: 4px solid #16a34a;">
+                        <div class="kpi-label text-success">Onaylı (Raporda)</div>
+                        <div class="kpi-val text-success" id="kpiConfirmedCount">0</div>
+                    </div>
+                </div>
+                <div class="col-12 col-md-6 col-lg mb-2">
+                    <div class="kpi-card" data-kpi-filter="repeat_sellers" style="border-left: 4px solid #7c3aed;">
+                        <div class="kpi-label" style="color:#6d28d9;">Tekrarlayan Satıcı</div>
+                        <div class="kpi-val" style="color:#6d28d9;" id="kpiRepeatSellerCount">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FİLTRE VE BULGU LİSTESİ KARTI -->
+            <div class="card-panel p-3" id="findingsMainCard" style="display:none;">
+                <div class="row mb-3">
+                    <div class="col-lg-3 col-md-6 mb-2">
+                        <input type="search" id="fltSearch" class="form-control form-control-sm" placeholder="İlan, mağaza, unvan, MERSİS, parça ara...">
+                    </div>
+                    <div class="col-lg-2 col-md-6 mb-2">
+                        <select id="fltRisk" class="form-control form-control-sm">
+                            <option value="all">Tüm Riskler</option>
+                            <option value="critical">Kritik (80-100)</option>
+                            <option value="high">Yüksek (60-79)</option>
+                            <option value="medium">Orta (40-59)</option>
+                            <option value="low">Düşük (&lt;40)</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-3 col-md-4 mb-2">
+                        <select id="fltCategory" class="form-control form-control-sm">
+                            <option value="all">Tüm Kategoriler</option>
+                            <option value="counterfeit_suspect">Taklit / Sahte Şüphesi</option>
+                            <option value="unauthorized_logo_oem">Yetkisiz Logo / Sahte OEM</option>
+                            <option value="domain_store_impersonation">Mağaza / Alan Adı İhlali</option>
+                            <option value="compatibility_claim">Uyumluluk Beyanı (SMK 7/3-c)</option>
+                            <option value="parallel_import_gray">Paralel İthalat / Gri Pazar</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-4 mb-2">
+                        <select id="fltPlatform" class="form-control form-control-sm">
+                            <option value="all">Tüm Platformlar</option>
+                        </select>
+                    </div>
+                    <div class="col-lg-2 col-md-4 mb-2">
+                        <select id="fltStatus" class="form-control form-control-sm">
+                            <option value="active_default">Aktif Havuz</option>
+                            <option value="all">Tümü</option>
+                            <option value="pending_review">İnceleniyor</option>
+                            <option value="confirmed_infringement">Onaylı İhlal</option>
+                            <option value="takedown_requested">Kaldırma Talep Edildi</option>
+                            <option value="removed">Yayından Kaldırıldı</option>
+                            <option value="legal_action">Hukuki İşlem / Dava</option>
+                            <option value="whitelisted_safe">Yetkili Satıcı</option>
+                            <option value="dismissed">Yoksayıldı</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover table-bordered mb-0" style="font-size: 0.87em;">
+                        <thead>
+                            <tr>
+                                <th style="width:76px;" class="text-center">Görsel</th>
+                                <th style="width:125px;">Risk &amp; Kategori</th>
+                                <th style="width:120px;">Kanal / Parça</th>
+                                <th>İlan Başlığı &amp; Sinyaller</th>
+                                <th style="width:130px;" class="text-right">Fiyat</th>
+                                <th style="width:205px;">Satıcı İstihbaratı</th>
+                                <th style="width:135px;">Durum</th>
+                                <th style="width:165px;" class="text-center">Aksiyon</th>
+                            </tr>
+                        </thead>
+                        <tbody id="findingsTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- HİÇ PROFİL YOKSA KARŞILAMA EKRANI -->
+            <div id="emptyStateCard" class="card-panel p-5 text-center" style="display:none;">
+                <div class="mb-3" style="font-size: 2.8em; color: #1e3c72;"><i class="fas fa-shield-alt"></i></div>
+                <h5 class="font-weight-bold text-dark">Henüz Marka İzleme Profili Bulunmuyor</h5>
+                <button type="button" class="btn btn-primary font-weight-bold px-4 mt-2" id="btnEmptyCreateProfile" style="border-radius:8px;">
+                    <i class="fas fa-plus-circle mr-1"></i> Yeni Marka İzleme Profili Oluştur
+                </button>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ==================== MODAL 1: İZLEME PROFİLİ OLUŞTUR / DÜZENLE ==================== -->
+    <div class="modal fade" id="profileModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-content" style="border-radius: 14px;">
+                <div class="modal-header bg-primary text-white" style="border-top-left-radius:14px;border-top-right-radius:14px;">
+                    <h5 class="modal-title font-weight-bold" id="profileModalTitle">Marka İzleme Profili</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body" style="max-height: 76vh; overflow-y: auto;">
+                    <input type="hidden" id="profId">
+                    <input type="hidden" id="profIpRecordId">
+                    <input type="hidden" id="profClientId">
+
+                    <div class="section-badge-title">Marka ve Müvekkil</div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <label class="small font-weight-bold mb-0" title="Portföydeki tescilli markalardan otomatik künye çeker">
+                                    Portföy Marka Arama <i class="fas fa-info-circle help-hint-icon"></i>
+                                </label>
+                                <select id="profOriginFilter" class="form-control form-control-sm py-0" style="width:auto;height:24px;font-size:0.75em;">
+                                    <option value="turkpatent" selected>Önce TÜRKPATENT</option>
+                                    <option value="all">Tüm Menşeler</option>
+                                    <option value="foreign">Yurtdışı / WIPO</option>
+                                </select>
+                            </div>
+                            <div class="position-relative">
+                                <input type="search" id="profPortfolioSearch" class="form-control form-control-sm" autocomplete="off" placeholder="Marka adı veya başvuru no...">
+                                <div id="profPortfolioResults" class="list-group position-absolute w-100 shadow" style="display:none;z-index:1060;max-height:240px;overflow-y:auto;"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold mb-1" title="Rapor başlığında hak sahibi / müvekkil olarak görünür">
+                                Müvekkil <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <div class="position-relative">
+                                <input type="search" id="profClientSearch" class="form-control form-control-sm" autocomplete="off" placeholder="Müvekkil adı...">
+                                <div id="profClientResults" class="list-group position-absolute w-100 shadow" style="display:none;z-index:1060;max-height:220px;overflow-y:auto;"></div>
+                            </div>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="small font-weight-bold mb-1" title="Arama sorgularında kullanılacak ana marka adı">
+                                Marka Adı <span class="text-danger">*</span> <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="profBrandName" class="form-control form-control-sm font-weight-bold" required>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="small font-weight-bold mb-1">Başvuru / Tescil No</label>
+                            <input type="text" id="profAppNo" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-2 mb-3">
+                            <label class="small font-weight-bold mb-1">Sınıflar</label>
+                            <input type="text" id="profClasses" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="small font-weight-bold mb-1">Marka Görsel URL</label>
+                            <input type="text" id="profBrandImg" class="form-control form-control-sm" placeholder="https://...">
+                        </div>
+                    </div>
+
+                    <div class="section-badge-title mt-2">Fiyat ve Kelime Kriterleri</div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold mb-1" title="Standart: tekil ürün/sabit fiyat. Çoklu Parça: yedek parça ve SMK m.7/3-c uyumluluk analizi">
+                                Analiz Modu <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <select id="profSectorMode" class="form-control form-control-sm font-weight-bold">
+                                <option value="general">E-Ticaret Ürün Modu (Genel Ürün / Sabit Min. Fiyat)</option>
+                                <option value="multi_part">Çoklu Parça / Yedek Parça Modu (SMK m.7/3-c)</option>
+                                <option value="corporate_service">Kurumsal / Hizmet &amp; Firma Unvanı Modu (İnşaat, Emlak, Hizmet, Web)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold mb-1" title="Beklenen minimum orijinal satış fiyatı (TL); altındaki fiyatlar risk puanını yükseltir">
+                                Min. Orijinal Fiyat (TRY) <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="number" step="0.01" min="0" id="profBaseMinPrice" class="form-control form-control-sm" placeholder="Opsiyonel">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold text-primary mb-1" title="İlgili sektörü daraltan kelimeler (virgülle ayırın)">
+                                Bağlam Kelimeleri <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="profContextKeywords" class="form-control form-control-sm" placeholder="Virgülle ayırın">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold text-danger mb-1" title="Bu kelimeleri içeren ilanları hariç tutar (virgülle ayırın)">
+                                Negatif Kelimeler <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <input type="text" id="profNegativeKeywords" class="form-control form-control-sm" placeholder="Virgülle ayırın">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold mb-1" title="Taklit/ihlal şüphesini artıran ifadeler (virgülle ayırın)">
+                                Şüpheli Kelimeler <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <textarea id="profSuspiciousKeywords" class="form-control form-control-sm" rows="2">replika, birebir, a kalite, 1. kalite, ithal, orijinal logolu, oem, yan sanayi, muadil, çıkma, faturasız</textarea>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="small font-weight-bold text-success mb-1" title="Yetkili satıcı veya resmi alan adları; otomatik elemeye alınır (virgülle ayırın)">
+                                Yetkili Satıcılar (Beyaz Liste) <i class="fas fa-info-circle help-hint-icon"></i>
+                            </label>
+                            <textarea id="profWhitelist" class="form-control form-control-sm" rows="2" placeholder="Virgülle ayırın"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mt-2 mb-2 pb-1 border-bottom">
+                        <span class="font-weight-bold text-uppercase" style="font-size:0.85em;color:#1e3c72;">
+                            Alt Parça / Ürün Grubu Kuralları <i class="fas fa-info-circle help-hint-icon" title="Farklı fiyat veya yüksek risk gerektiren alt ürün grupları"></i>
+                        </span>
+                        <div class="d-flex" style="gap:6px;">
+                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2" id="btnLoadAutoRulesTemplate" style="white-space:nowrap;">
+                                <i class="fas fa-car mr-1"></i> Yedek Parça Şablonu
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" id="btnAddProductRule" style="white-space:nowrap;">
+                                <i class="fas fa-plus mr-1"></i> Grup Ekle
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm table-bordered mb-0">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th style="width:24%;">Grup Adı</th>
+                                    <th style="width:42%;">Kelimeler (Virgülle)</th>
+                                    <th style="width:16%;">Min. Fiyat (TL)</th>
+                                    <th style="width:12%;" class="text-center">Yüksek Risk</th>
+                                    <th style="width:6%;"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="profRulesTbody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="section-badge-title mt-3">Taranacak Platformlar</div>
+                    <div class="row px-2" id="profPlatformsContainer"></div>
+                </div>
+                <div class="modal-footer d-flex justify-content-between align-items-center">
+                    <button type="button" class="btn btn-outline-danger btn-sm" id="btnDeleteProfile" style="display:none;white-space:nowrap;">
+                        <i class="fas fa-trash-alt mr-1"></i> Profili Sil
+                    </button>
+                    <div class="modal-footer-actions ml-auto">
+                        <button type="button" class="btn btn-secondary btn-sm px-3" data-dismiss="modal">İptal</button>
+                        <button type="button" class="btn btn-primary btn-sm font-weight-bold px-4" id="btnSaveProfile">
+                            <i class="fas fa-save mr-1"></i> Profili Kaydet
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: OTOMATİK TARAMA BAŞLAT ==================== -->
+    <div class="modal fade" id="scanLaunchModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content" style="border-radius: 14px;">
+                <div class="modal-header bg-primary text-white" style="border-top-left-radius:14px;border-top-right-radius:14px;">
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-search-location mr-2"></i>Otomatik Tarama</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group mb-2">
+                        <label class="small font-weight-bold mb-1" title="İsteğe bağlı ek arama ifadesi; boş bırakılırsa profil kriterleri kullanılır">
+                            Özel Arama Terimi <i class="fas fa-info-circle help-hint-icon"></i>
+                        </label>
+                        <input type="text" id="scanCustomQueryInput" class="form-control form-control-sm" placeholder="Boş bırakılırsa profil kriterleri taranır...">
+                    </div>
+                    <div id="scanProgressBox" class="p-3 mt-3 rounded bg-light border text-center" style="display:none;">
+                        <div class="spinner-border text-primary spinner-border-sm mr-2" role="status"></div>
+                        <span class="font-weight-bold text-primary small">Kaynaklar taranıyor, lütfen bekleyin...</span>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-end">
+                    <div class="modal-footer-actions">
+                        <button type="button" class="btn btn-secondary btn-sm px-3" data-dismiss="modal">İptal</button>
+                        <button type="button" class="btn btn-primary btn-sm font-weight-bold px-4" id="btnConfirmStartScan">
+                            <i class="fas fa-bolt mr-1"></i> Taramayı Başlat
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 3: SATICI İSTİHBARAT KARTI & DELİL ==================== -->
+    <div class="modal fade" id="findingDetailModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-content" style="border-radius: 14px;">
+                <div class="modal-header bg-dark text-white" style="border-top-left-radius:14px;border-top-right-radius:14px;">
+                    <h5 class="modal-title font-weight-bold" id="findingModalTitle">Bulgu ve Satıcı İstihbarat Kartı</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body" style="max-height: 76vh; overflow-y: auto;">
+                    <input type="hidden" id="fdId">
+
+                    <div class="row">
+                        <div class="col-lg-6 border-right">
+                            <div class="section-badge-title">İlan ve Hukuki Değerlendirme</div>
+                            <div class="form-row">
+                                <div class="col-md-5 mb-2">
+                                    <label class="small font-weight-bold mb-1">Kaynak</label>
+                                    <select id="fdSourceType" class="form-control form-control-sm">
+                                        <option value="auto_scan">Otomatik Tarama</option>
+                                        <option value="manual_online">Manuel Online</option>
+                                        <option value="field_investigation">Saha Tespiti</option>
+                                        <option value="customs">Gümrük</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">Platform <span class="text-danger">*</span></label>
+                                    <input type="text" id="fdPlatform" class="form-control form-control-sm" list="platformSuggestions" required>
+                                    <datalist id="platformSuggestions">
+                                        <option value="Trendyol">
+                                        <option value="Hepsiburada">
+                                        <option value="N11">
+                                        <option value="Sahibinden">
+                                        <option value="Amazon TR">
+                                        <option value="Pazarama">
+                                        <option value="PttAVM">
+                                        <option value="Akakçe">
+                                        <option value="Dolap">
+                                        <option value="Instagram">
+                                        <option value="Bağımsız Web Sitesi">
+                                        <option value="Fiziksel Saha">
+                                        <option value="Gümrük">
+                                    </datalist>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <label class="small font-weight-bold mb-1">Parça / Grup</label>
+                                    <input type="text" id="fdProductGroup" class="form-control form-control-sm">
+                                </div>
+                            </div>
+
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Başlık / Tespit <span class="text-danger">*</span></label>
+                                <input type="text" id="fdTitle" class="form-control form-control-sm font-weight-bold" required>
+                            </div>
+
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">İlan URL</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" id="fdUrl" class="form-control" placeholder="https://...">
+                                    <div class="input-group-append">
+                                        <a href="#" target="_blank" id="fdOpenUrlBtn" class="btn btn-outline-primary"><i class="fas fa-external-link-alt"></i></a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">Fiyat (TRY)</label>
+                                    <input type="number" step="0.01" id="fdPrice" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">Ref. Fiyat (TRY)</label>
+                                    <input type="number" step="0.01" id="fdRefPrice" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">Görsel URL</label>
+                                    <input type="text" id="fdImageUrl" class="form-control form-control-sm" placeholder="https://...">
+                                </div>
+                            </div>
+
+                            <div class="form-row mt-2">
+                                <div class="col-md-7 mb-2">
+                                    <label class="small font-weight-bold mb-1">İhlal Kategorisi</label>
+                                    <select id="fdCategory" class="form-control form-control-sm">
+                                        <option value="counterfeit_suspect">Taklit / Sahte Şüphesi</option>
+                                        <option value="unauthorized_logo_oem">Yetkisiz Logo / Sahte OEM</option>
+                                        <option value="domain_store_impersonation">Mağaza / Alan Adı İhlali</option>
+                                        <option value="compatibility_claim">Uyumluluk Beyanı (SMK 7/3-c)</option>
+                                        <option value="parallel_import_gray">Paralel İthalat / Gri Pazar</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-5 mb-2">
+                                    <label class="small font-weight-bold mb-1">Risk Skoru (0–100)</label>
+                                    <input type="number" min="0" max="100" id="fdRiskScore" class="form-control form-control-sm font-weight-bold" value="75">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="col-md-6 mb-2">
+                                    <label class="small font-weight-bold mb-1">Durum</label>
+                                    <select id="fdStatus" class="form-control form-control-sm font-weight-bold">
+                                        <option value="pending_review">İnceleniyor</option>
+                                        <option value="confirmed_infringement">İhlal Onaylandı (Raporda)</option>
+                                        <option value="takedown_requested">Kaldırma Talep Edildi</option>
+                                        <option value="removed">Yayından Kaldırıldı</option>
+                                        <option value="legal_action">Hukuki İşlem / Dava</option>
+                                        <option value="whitelisted_safe">Yetkili Satıcı</option>
+                                        <option value="dismissed">Yoksayıldı</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <label class="small font-weight-bold mb-1">Önerilen Aksiyon</label>
+                                    <input type="text" id="fdRecommendedAction" class="form-control form-control-sm" list="actionSuggestions">
+                                    <datalist id="actionSuggestions">
+                                        <option value="Pazaryeri İhlal Bildirimi (UİB / Takedown)">
+                                        <option value="Noter e-Tespit & İhtarname">
+                                        <option value="Test Alımı & Kutu/Logo İncelemesi">
+                                        <option value="SMK m.30 Ceza Şikayeti (Arama / El Koyma)">
+                                        <option value="Gümrükte El Koyma & İhtiyati Tedbir">
+                                    </datalist>
+                                </div>
+                            </div>
+
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Hukuki Değerlendirme / Rapor Notu</label>
+                                <textarea id="fdLawyerNotes" class="form-control form-control-sm" rows="3"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="section-badge-title">Satıcı İstihbarat Kartı ve Deliller</div>
+                            <div class="form-row">
+                                <div class="col-md-6 mb-2">
+                                    <label class="small font-weight-bold mb-1">Mağaza / Satıcı Adı</label>
+                                    <input type="text" id="fdSellerName" class="form-control form-control-sm font-weight-bold">
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <label class="small font-weight-bold mb-1">Mağaza URL</label>
+                                    <input type="text" id="fdSellerStoreUrl" class="form-control form-control-sm" placeholder="https://...">
+                                </div>
+                            </div>
+
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Ticaret Unvanı</label>
+                                <input type="text" id="fdSellerLegalTitle" class="form-control form-control-sm">
+                            </div>
+
+                            <div class="form-row">
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">MERSİS No</label>
+                                    <input type="text" id="fdSellerMersis" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">VKN / TCKN</label>
+                                    <input type="text" id="fdSellerTaxNo" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">Vergi Dairesi</label>
+                                    <input type="text" id="fdSellerTaxOffice" class="form-control form-control-sm">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">İl / İlçe</label>
+                                    <input type="text" id="fdSellerCity" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">Telefon</label>
+                                    <input type="text" id="fdSellerPhone" class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="small font-weight-bold mb-1">E-Posta</label>
+                                    <input type="text" id="fdSellerEmail" class="form-control form-control-sm">
+                                </div>
+                            </div>
+
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Fiziksel Adres</label>
+                                <textarea id="fdSellerAddress" class="form-control form-control-sm" rows="2"></textarea>
+                            </div>
+
+                            <div class="custom-control custom-checkbox mb-3">
+                                <input type="checkbox" class="custom-control-input" id="fdPropagateSellerInfo" checked>
+                                <label class="custom-control-label small font-weight-bold text-primary" for="fdPropagateSellerInfo">
+                                    Aynı mağazanın diğer bulgularına da uygula
+                                </label>
+                            </div>
+
+                            <div class="paste-zone mb-2" id="fdEvidencePasteZone" tabindex="0">
+                                <div class="small font-weight-bold text-primary"><i class="fas fa-paste mr-1"></i>Ekran Görüntüsü Yapıştır (Ctrl + V) veya Dosya Seç</div>
+                                <input type="file" id="fdEvidenceFileInput" class="mt-2 small" multiple accept="image/*,.pdf">
+                            </div>
+                            <div id="fdEvidenceList" class="d-flex flex-wrap" style="gap:8px;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer d-flex justify-content-between align-items-center">
+                    <button type="button" class="btn btn-outline-danger btn-sm" id="btnDeleteFinding" style="display:none;white-space:nowrap;">
+                        <i class="fas fa-trash mr-1"></i> Sil
+                    </button>
+                    <div class="modal-footer-actions ml-auto">
+                        <button type="button" class="btn btn-secondary btn-sm px-3" data-dismiss="modal">İptal</button>
+                        <button type="button" class="btn btn-success btn-sm font-weight-bold px-4" id="btnSaveFinding">
+                            <i class="fas fa-save mr-1"></i> Kaydet
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 4: KRİTER VE KULLANIM REHBERİ ==================== -->
+    <div class="modal fade" id="guideModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-lg" role="document">
+            <div class="modal-content" style="border-radius: 14px;">
+                <div class="modal-header bg-info text-white" style="border-top-left-radius:14px;border-top-right-radius:14px;">
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-book-open mr-2"></i>Kriter ve Kullanım Rehberi</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body small" style="max-height: 75vh; overflow-y: auto; line-height: 1.6;">
+                    <h6 class="font-weight-bold text-primary">1. Alan Anlamları</h6>
+                    <ul class="pl-3 mb-3">
+                        <li><strong>Analiz Modu:</strong> <em>E-Ticaret Ürün Modu</em> pazaryerlerinde satılan fiziki ürünler içindir; <em>Çoklu Parça Modu</em> otomotiv/yedek parça (SMK m.7/3-c) içindir; <em>Kurumsal / Hizmet &amp; Firma Unvanı Modu</em> ise inşaat, gayrimenkul, otelcilik ve hizmet sektörlerinde markayı alan adında veya ticaret unvanında kullanan şirketleri Google Web aramasıyla tespit etmek içindir.</li>
+                        <li><strong>Min. Fiyat (TRY):</strong> Beklenen en düşük orijinal satış bedelidir; belirgin düşük fiyatlar risk puanını yükseltir.</li>
+                        <li><strong>Bağlam Kelimeleri:</strong> Aranan markanın hangi sektörde değerlendirileceğini sınırlar (virgülle ayırın).</li>
+                        <li><strong>Negatif Kelimeler:</strong> İstenmeyen sektör veya alakasız ürünleri elemek için kullanılır (virgülle ayırın).</li>
+                        <li><strong>Şüpheli Kelimeler:</strong> Taklit/ihlal ihtimalini artıran ifadelerdir (virgülle ayırın).</li>
+                        <li><strong>Yetkili Satıcılar:</strong> Resmi mağaza/bayi veya yetkili alan adlarıdır; taramada otomatik elenir.</li>
+                    </ul>
+                    <h6 class="font-weight-bold text-primary">2. Çalışma Akışı ve Raporlama</h6>
+                    <ul class="pl-3 mb-0">
+                        <li>Kriterleri kaydedip <strong>Şimdi Tara</strong> ile bulguları havuza çekin veya <strong>Bulgu Ekle</strong> ile saha/online tespit girin.</li>
+                        <li><strong>Kart</strong> butonuyla satıcının ticaret unvanı, MERSİS/VKN ve adresini kaydedip <strong>Ctrl + V</strong> ile ekran görüntüsü ekleyin.</li>
+                        <li><strong>Onayla</strong> ile işaretlenen bulgular <strong>Müvekkil Raporu (PDF)</strong> çıktısına aktarılır.</li>
+                    </ul>
+                </div>
+                <div class="modal-footer justify-content-end">
+                    <div class="modal-footer-actions">
+                        <button type="button" class="btn btn-primary btn-sm px-4" data-dismiss="modal">Anladım</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.bundle.min.js"></script>
+
+    <script type="module">
+        import { loadSharedLayout } from './js/layout-loader.js';
+        import { waitForAuthUser } from './supabase-config.js';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            try { await loadSharedLayout(); }
+            catch (err) { console.error('Layout yükleme hatası:', err); }
+
+            const user = await waitForAuthUser({ requireAuth: true, redirectTo: 'index.html', graceMs: 500 });
+            if (!user) return;
+
+            await import('./js/monitoring/infringement-analysis.js');
+        });
+    </script>
+</body>
+</html>

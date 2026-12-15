@@ -369,7 +369,7 @@ const refreshNotificationStatus = async (bulletinNo, isActive = () => true) => {
         mails.forEach(m => {
             if (m.client_id && m.dynamic_parent_context) {
                 try {
-                    const context = JSON.parse(m.dynamic_parent_context);
+                    const context = typeof m.dynamic_parent_context === 'string' ? JSON.parse(m.dynamic_parent_context) : m.dynamic_parent_context;
                     if (String(context.bulletin_no) === String(bulletinNo)) {
                         let displayStatus = 'Taslak';
                         if (m.status === 'sent') displayStatus = 'Gönderildi';
@@ -2231,8 +2231,25 @@ const handleReportGeneration = async (event, options = {}) => {
 
             if (error || !response?.success) {
                 failedOwnerCount++;
-                const detail = error?.message || response?.error || 'Rapor servisi başarısız yanıt verdi';
-                console.error(`   ❌ ${clientData.ownerName} için rapor üretilemedi:`, detail);
+                let serverBodyDetail = '';
+                try {
+                    if (error?.context && typeof error.context.text === 'function') {
+                        const rawTxt = await error.context.text();
+                        try {
+                            const parsedErr = JSON.parse(rawTxt);
+                            serverBodyDetail = parsedErr?.error || rawTxt;
+                        } catch (_) {
+                            serverBodyDetail = rawTxt;
+                        }
+                    }
+                } catch (_) {}
+
+                const detail = response?.error || serverBodyDetail || error?.message || 'Rapor servisi başarısız yanıt verdi';
+                console.error(`   ❌ [RAPOR SERVİS HATASI] ${clientData.ownerName} için rapor üretilemedi:`, {
+                    detail,
+                    response,
+                    error
+                });
                 reportIssues.push({
                     owner: clientData.ownerName,
                     monitoredMark: '-', monitoredId: '-', resultId: '-',
@@ -2258,8 +2275,15 @@ const handleReportGeneration = async (event, options = {}) => {
                     const firstMark = reportData[0].monitoredMark;
                     const targetMonitoredId = clientData.results[0].monitoredTrademarkId;
                     
-                    const monitoredTmObj = monitoringTrademarks.find(mt => mt.id === targetMonitoredId) || {};
-                    const realIpRecordId = monitoredTmObj.ipRecordId || null;
+                    // Müvekkilin izlenen markaları arasında gerçek ip_records bağlantısı olan ilk kaydı bul
+                    let realIpRecordId = null;
+                    for (const resItem of clientData.results) {
+                        const mObj = monitoringTrademarks.find(mt => mt.id === resItem.monitoredTrademarkId);
+                        if (mObj?.ipRecordId) {
+                            realIpRecordId = mObj.ipRecordId;
+                            break;
+                        }
+                    }
 
                     let finalClientId = clientData.clientId; 
 
@@ -2324,9 +2348,28 @@ const handleReportGeneration = async (event, options = {}) => {
 
 
                     // Eğer buraya ulaştıysa taslak yok demektir, normal şekilde mail oluşturmaya devam et
-                    const mailRecipients = await mailService.resolveMailRecipients(realIpRecordId, '20', finalClientId);
-                    const finalTo = mailRecipients.to || [];
-                    const finalCc = mailRecipients.cc || [];
+                    const mailRecipients = realIpRecordId
+                        ? await mailService.resolveMailRecipients(realIpRecordId, '20', finalClientId)
+                        : { to: [], cc: [] };
+                    let finalTo = mailRecipients.to || [];
+                    let finalCc = mailRecipients.cc || [];
+
+                    // realIpRecordId yoksa (örn. yalnızca yurtdışı izleme kaydıysa) doğrudan persons_related üzerinden alıcıları çöz
+                    if (finalTo.length === 0 && finalClientId) {
+                        const { data: relPersons } = await supabase
+                            .from('persons_related')
+                            .select('email, resp_trademark, notify_trademark_to, notify_trademark_cc')
+                            .eq('person_id', finalClientId);
+                        (relPersons || []).forEach(rp => {
+                            const em = rp.email ? String(rp.email).trim().toLowerCase() : '';
+                            if (em && rp.resp_trademark) {
+                                if (rp.notify_trademark_to) finalTo.push(em);
+                                if (rp.notify_trademark_cc) finalCc.push(em);
+                            }
+                        });
+                        finalTo = [...new Set(finalTo)];
+                        finalCc = [...new Set(finalCc)];
+                    }
 
                     let realBulletinDateStr = null;
                     const { data: bData } = await supabase.from('trademark_bulletins').select('bulletin_date').eq('bulletin_no', bulletinNo).limit(1).maybeSingle();
@@ -2371,7 +2414,7 @@ const handleReportGeneration = async (event, options = {}) => {
 
                     const { data: insertedMail, error: mailError } = await supabase.from('mail_notifications').insert({
                         id: crypto.randomUUID(), 
-                        related_ip_record_id: realIpRecordId || targetMonitoredId, 
+                        related_ip_record_id: realIpRecordId || null, 
                         client_id: finalClientId,
                         dynamic_parent_context: JSON.stringify({ bulletin_no: bulletinNo, applicant_name: clientData.ownerName }),
                         subject: subject,

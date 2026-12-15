@@ -25,6 +25,14 @@ const PETITION_REVIEW_SOURCE_TYPES = new Set([
 ]);
 const PETITION_REVIEW_TASK_TYPE = '83';
 
+// Dava, Tahakkuk, Değerlendirme, Dilekçe Kontrol, Yurtdışı İzleme ve ETEBS Bildirim tipleri
+// standart TÜRKPATENT EPATS otomatik tamamlama akışının DIŞINDADIR.
+const NON_STANDARD_EPATS_AUTO_CLOSE_TYPES = new Set([
+    '49', '53', '54', '55', '56', '57', '58', '59', '60',
+    '61', '62', '63', '64', '65', '66', '81', '83', '86', '87',
+    '91', '93', '94', '96', '97'
+]);
+
 class TaskUpdateController {
     constructor() {
         this.dataManager = new TaskUpdateDataManager();
@@ -670,13 +678,28 @@ class TaskUpdateController {
     setupApplicationModalEvents() {
         const btn = document.getElementById('btnSaveApplicationData');
         if(btn) {
-            btn.onclick = (e) => {
+            btn.onclick = async (e) => {
                 e.preventDefault();
                 const appNo = document.getElementById('modalAppNumber').value;
                 const appDate = document.getElementById('modalAppDate').value;
                 if(!appNo || !appDate) return alert('Lütfen Başvuru Numarası ve Tarihi alanlarını doldurunuz.'); 
                 this.tempApplicationData = { appNo, appDate };
                 if(window.$) $('#applicationDataModal').modal('hide');
+
+                const dispNo = document.getElementById('displayModalAppNo');
+                const dispDate = document.getElementById('displayModalAppDate');
+                const infoArea = document.getElementById('updatedApplicationInfoArea');
+                if (dispNo) dispNo.value = appNo;
+                if (dispDate) dispDate.value = appDate;
+                if (infoArea) infoArea.style.display = 'block';
+
+                const taskType = String(this.taskData?.taskType || this.taskData?.task_type_id || '');
+                const evrakNo = String(document.getElementById('turkpatentEvrakNo')?.value || '').trim();
+                const evrakDate = this.getEffectiveEpatsDateValue();
+                if (this.isStandardTurkpatentTask(taskType) && this.getOwnedEpatsDocument() && evrakNo && evrakDate) {
+                    showNotification('Başvuru ve EPATS bilgileri doğrulandı, iş otomatik olarak tamamlanıyor...', 'info');
+                    await this.saveTaskChanges();
+                }
             };
         }
     }
@@ -684,12 +707,20 @@ class TaskUpdateController {
     setupRenewalModalEvents() {
         const btn = document.getElementById('btnSaveRenewalData');
         if (btn) {
-            btn.onclick = (e) => {
+            btn.onclick = async (e) => {
                 e.preventDefault();
                 const newDate = document.getElementById('modalRenewalDate').value;
                 if (!newDate) return showNotification('Lütfen yeni koruma tarihini giriniz.', 'warning');
                 this.tempRenewalData = newDate;
                 if (window.$) $('#renewalDataModal').modal('hide');
+
+                const taskType = String(this.taskData?.taskType || this.taskData?.task_type_id || '');
+                const evrakNo = String(document.getElementById('turkpatentEvrakNo')?.value || '').trim();
+                const evrakDate = this.getEffectiveEpatsDateValue();
+                if (this.isStandardTurkpatentTask(taskType) && this.getOwnedEpatsDocument() && evrakNo && evrakDate) {
+                    showNotification('Yenileme ve EPATS bilgileri doğrulandı, iş otomatik olarak tamamlanıyor...', 'info');
+                    await this.saveTaskChanges();
+                }
             };
         }
     }
@@ -1517,6 +1548,9 @@ class TaskUpdateController {
                 });
             }
 
+            const finalEvrakNo = String(extractedEvrakNo || document.getElementById('turkpatentEvrakNo')?.value || '').trim();
+            const finalEvrakDate = String(extractedDate || this.getEffectiveEpatsDateValue() || '').trim();
+
             const epatsDoc = {
                 id,
                 isInherited: false,
@@ -1528,8 +1562,8 @@ class TaskUpdateController {
                 size: file.size,
                 uploadedAt: new Date().toISOString(), 
                 type: 'epats_document',
-                turkpatentEvrakNo: extractedEvrakNo, 
-                documentDate: extractedDate          
+                turkpatentEvrakNo: finalEvrakNo || null, 
+                documentDate: finalEvrakDate || null          
             };
 
             // Yalnız bu işe ait eski EPATS kaydını local state'ten çıkar;
@@ -1571,15 +1605,40 @@ class TaskUpdateController {
                 } else {
                     showNotification('Dava dilekçesi / tevzi formu yüklendi. İş durumu Tamamlandı seçildi; eksik dava açılış bilgilerini ve varsa dilekçe kontrolünü tamamlayıp Kaydet düğmesine basın.', 'info');
                 }
-            } else {
-                showNotification('EPATS evrakı başarıyla yüklendi.', 'success');
+                return;
             }
 
-            if (taskType === '22') this.handleRenewalLogic();
+            // Tip 22 (Yenileme) ve Tip 2 (Başvuru): Önce zorunlu tarih/numara modalını aç; modal kaydedilince iş otomatik kapanır.
+            if (taskType === '22') {
+                showNotification('EPATS evrakı yüklendi. Yeni koruma tarihini onayladığınızda iş otomatik tamamlanacaktır.', 'info');
+                this.handleRenewalLogic();
+                return;
+            }
             if (this.isApplicationTask(taskType) && typeof $ !== 'undefined') {
+                showNotification('EPATS evrakı yüklendi. Başvuru numarası ve tarihini kaydettiğinizde iş otomatik tamamlanacaktır.', 'info');
                 this.uiManager.ensureApplicationDataModal();
                 setTimeout(() => $('#applicationDataModal').modal({ backdrop: 'static', keyboard: false, show: true }), 100);
+                return;
             }
+
+            // Yalnız Standart TÜRKPATENT İşleri için: Evrak No ve Tarih doluysa "Değişiklikleri Kaydet" demeden işi otomatik tamamla!
+            if (this.isStandardTurkpatentTask(taskType)) {
+                const reviewState = this.getPetitionReviewStatus();
+                if (this.isPetitionReviewSourceTask() && (reviewState === 'in_review' || reviewState === 'revision_requested')) {
+                    showNotification('EPATS evrakı yüklendi ancak bu işin Dilekçe Kontrolü henüz onaylanmadığı için iş otomatik kapatılamadı.', 'warning');
+                    return;
+                }
+
+                if (finalEvrakNo && finalEvrakDate) {
+                    showNotification('EPATS evrakı ve bilgileri doğrulandı, iş otomatik olarak tamamlanıyor...', 'info');
+                    await this.saveTaskChanges();
+                } else {
+                    showNotification('EPATS evrakı yüklendi. Evrak No ve Evrak Tarihi alanlarını doldurup Değişiklikleri Kaydet butonuna basarak işi tamamlayabilirsiniz.', 'warning');
+                }
+                return;
+            }
+
+            showNotification('EPATS evrakı başarıyla yüklendi.', 'success');
         } catch (e) {
             showNotification('Dosya yüklenirken hata oluştu: ' + e.message, 'error');
         }
@@ -1670,6 +1729,28 @@ class TaskUpdateController {
     }
 
     isApplicationTask(taskType) { return ['2'].includes(String(taskType)); }
+
+    isStandardTurkpatentTask(taskType) {
+        const t = String(taskType || '').trim();
+        if (!t || NON_STANDARD_EPATS_AUTO_CLOSE_TYPES.has(t)) return false;
+        if (document.body.classList.contains('litigation-task-mode')) return false;
+        if (window.ipgateLitigationSuitForm?.supportsTask(t)) return false;
+        return true;
+    }
+
+    getEffectiveEpatsDateValue() {
+        const dateEl = document.getElementById('epatsDocumentDate');
+        if (!dateEl) return '';
+        let val = String(dateEl.value || '').trim();
+        if (!val && dateEl._flatpickr?.altInput?.value) {
+            const parsed = this.parseDate(String(dateEl._flatpickr.altInput.value).trim());
+            if (parsed) {
+                dateEl.value = parsed;
+                val = parsed;
+            }
+        }
+        return val;
+    }
 
     // GÜVENLİ TAHAKKUK EVENTLERİ (Null Hatası Önlemleri ile)
     setupAccrualModal() {
@@ -1888,7 +1969,10 @@ class TaskUpdateController {
         let finalStatus = statusSelect?.value || this.taskData.status || 'open';
         if (this.epatsRemovedPendingSave) {
             finalStatus = this.epatsRestoreStatus || this.statusBeforeEpatsUpload || 'open';
-        } else if (this.epatsAddedThisSession) {
+        } else if (
+            this.epatsAddedThisSession ||
+            (this.isStandardTurkpatentTask(taskTypeStr) && ownedEpatsDoc && !this.epatsLifecycleKnown && this.taskData.status === 'open')
+        ) {
             finalStatus = 'completed';
         }
         // YİDK (49): formda girilen dava açılış verilerini TAMAMLANMA öncesinde de
@@ -2005,8 +2089,8 @@ class TaskUpdateController {
 
         // YİDK iptal davasında bu alan EPATS evrakı değil, dava dilekçesi / tevzi formudur.
         if (ownedEpatsDoc && !isYidkSuitTask && !isCourtWork) {
-            const evrakNo = document.getElementById('turkpatentEvrakNo')?.value;
-            const evrakDate = document.getElementById('epatsDocumentDate')?.value;
+            const evrakNo = String(document.getElementById('turkpatentEvrakNo')?.value || '').trim();
+            const evrakDate = this.getEffectiveEpatsDateValue();
 
             if (!evrakNo || !evrakDate) {
                 return showNotification('Lütfen EPATS evrak bilgilerini (No ve Tarih) doldurunuz.', 'warning');

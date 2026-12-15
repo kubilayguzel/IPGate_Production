@@ -61,6 +61,24 @@ export class TaskUpdateUIManager {
         }
 
         this.populateStatusDropdown(task.status);
+
+        // Standart işlerde veritabanında (task.details) kayıtlı EPATS Evrak No ve Tarihini geri yükle
+        let rawDetails = task.details || {};
+        if (typeof rawDetails === 'string') {
+            try { rawDetails = JSON.parse(rawDetails); } catch (_) { rawDetails = {}; }
+        }
+        const noInput = document.getElementById('turkpatentEvrakNo');
+        const dateInput = document.getElementById('epatsDocumentDate');
+        if (noInput && rawDetails.epatsDocumentNo) {
+            noInput.value = rawDetails.epatsDocumentNo;
+        }
+        if (dateInput && rawDetails.epatsDocumentDate) {
+            const formattedEpatsDate = this.formatDateForInput(rawDetails.epatsDocumentDate) || rawDetails.epatsDocumentDate;
+            dateInput.value = formattedEpatsDate;
+            if (dateInput._flatpickr) {
+                dateInput._flatpickr.setDate(formattedEpatsDate, false);
+            }
+        }
     }
 
     buildYidkSuitForm(task, ipRecord, suitData = null) {
@@ -258,21 +276,14 @@ export class TaskUpdateUIManager {
         if (doc) {
             if (doc.turkpatentEvrakNo && noInput) noInput.value = doc.turkpatentEvrakNo;
             if (doc.documentDate && dateInput) {
-                const formattedDate = this.formatDateForInput(doc.documentDate);
+                const formattedDate = this.formatDateForInput(doc.documentDate) || doc.documentDate;
                 dateInput.value = formattedDate;
                 if (dateInput._flatpickr) dateInput._flatpickr.setDate(formattedDate, true);
             }
+            container.innerHTML = this._createFileItemHtml(doc, true);
         } else {
-            if (noInput) noInput.value = '';
-            if (dateInput) {
-                dateInput.value = '';
-                if (dateInput._flatpickr) dateInput._flatpickr.clear();
-            }
             container.innerHTML = '';
-            return;
         }
-
-        container.innerHTML = this._createFileItemHtml(doc, true);
     }
 
     _createFileItemHtml(d, isEpats) {

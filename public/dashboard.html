@@ -13,74 +13,278 @@
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #2c3e50; background-color: #f4f7fa; overflow-x: hidden; }
         
         .page-wrapper { flex-grow: 1; display: flex; flex-direction: column; height: 100vh; overflow-y: auto; padding-top: 80px; }
-        .main-container { width: 100%; max-width: 1500px; margin: 0 auto; padding: 20px 30px; }
+        .main-container { width: 100%; max-width: 1580px; margin: 0 auto; padding: 20px 30px 45px 30px; }
         
         /* HEADER & WELCOME */
-        .dashboard-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 30px; background: #fff; padding: 25px 35px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); }
-        .welcome-title { font-size: 2.2em; font-weight: 800; color: #1a2b4c; margin-bottom: 5px; }
-        .welcome-subtitle { color: #7f8c8d; font-size: 1.1em; }
-        .date-display { font-size: 1.1em; font-weight: 600; color: #34495e; background: #f8f9fa; padding: 10px 20px; border-radius: 12px; border: 1px solid #e9ecef; }
+        .dashboard-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 26px; background: #fff; padding: 24px 32px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); }
+        .welcome-title { font-size: 2.1em; font-weight: 800; color: #1a2b4c; margin-bottom: 4px; }
+        .welcome-subtitle { color: #7f8c8d; font-size: 1.05em; margin-bottom: 0; }
+        .date-display { font-size: 1.02em; font-weight: 600; color: #34495e; background: #f8f9fa; padding: 10px 18px; border-radius: 12px; border: 1px solid #e9ecef; }
 
         /* KPI CARDS (Executive Metrics) */
-        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 30px; }
-        .kpi-card { background: #fff; padding: 25px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); position: relative; overflow: hidden; transition: transform 0.3s; }
-        .kpi-card:hover { transform: translateY(-5px); box-shadow: 0 8px 25px rgba(0,0,0,0.08); }
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 25px; }
+        .kpi-card { background: #fff; padding: 24px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); position: relative; overflow: hidden; transition: transform 0.22s, box-shadow 0.22s; }
+        .kpi-card:hover { transform: translateY(-4px); box-shadow: 0 8px 25px rgba(0,0,0,0.08); }
+        .kpi-card.clickable-kpi { cursor: pointer; }
+        .kpi-card.clickable-kpi::after {
+            content: '\f065'; font-family: 'Font Awesome 5 Free'; font-weight: 900;
+            position: absolute; top: 16px; right: 18px; font-size: 0.82rem; color: #94a3b8;
+            opacity: 0.55; transition: opacity 0.2s, color 0.2s, transform 0.2s;
+        }
+        .kpi-card.clickable-kpi:hover::after { opacity: 1; color: #1e3c72; transform: scale(1.15); }
         .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; width: 5px; height: 100%; }
         .kpi-card.primary::before { background: linear-gradient(180deg, #4facfe 0%, #00f2fe 100%); }
         .kpi-card.success::before { background: linear-gradient(180deg, #43e97b 0%, #38f9d7 100%); }
         .kpi-card.warning::before { background: linear-gradient(180deg, #f6d365 0%, #fda085 100%); }
         .kpi-card.danger::before { background: linear-gradient(180deg, #ff0844 0%, #ffb199 100%); }
         
-        .kpi-title { font-size: 0.95em; color: #7f8c8d; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; font-weight: 600; }
-        .kpi-value { font-size: 2.2em; font-weight: 800; color: #2c3e50; margin-bottom: 5px; }
-        .kpi-subtext { font-size: 0.9em; color: #95a5a6; display: flex; align-items: center; gap: 5px; }
+        .kpi-title { font-size: 0.88em; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; font-weight: 700; padding-right: 22px; }
+        .kpi-value { font-size: 2.05em; font-weight: 800; color: #2c3e50; margin-bottom: 5px; line-height: 1.15; }
+        .kpi-subtext { font-size: 0.88em; color: #95a5a6; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
         .kpi-badge { padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 0.8em; }
         .badge-green { background: #e8f8f5; color: #1abc9c; }
         .badge-red { background: #fdedec; color: #e74c3c; }
 
-        /* CHARTS SECTION */
-        .charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 30px; }
-        .chart-card { background: #fff; padding: 25px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); }
-        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        .chart-title { font-size: 1.2em; font-weight: 700; color: #34495e; }
+        /* CHARTS & CARDS */
+        .chart-card, .list-card { background: #fff; padding: 24px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); border: 1px solid rgba(230,235,241,0.7); }
+        .chart-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+        .chart-title { font-size: 1.12em; font-weight: 700; color: #1a2b4c; margin: 0; display: flex; align-items: center; gap: 8px; }
+        .chart-subtitle { font-size: 0.82em; color: #7f8c8d; margin-top: 2px; }
         .chart-container { position: relative; height: 320px; width: 100%; }
         
+        .card-expand-btn {
+            border: 1px solid #e2e8f0; background: #f8fafc; color: #475569;
+            border-radius: 8px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600;
+            cursor: pointer; transition: all 0.18s; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+        }
+        .card-expand-btn:hover { background: #1e3c72; color: #fff; border-color: #1e3c72; }
+
+        /* SEGMENTED PILL SWITCHER (Müvekkil / İş Kapsamı Kırılımı) */
+        .scope-segment-pills {
+            display: inline-flex; background: #f1f5f9; padding: 3px; border-radius: 10px;
+            border: 1px solid #e2e8f0; flex-wrap: wrap; gap: 2px;
+        }
+        .scope-pill-btn {
+            border: none; background: transparent; color: #475569; font-size: 0.75rem;
+            font-weight: 700; padding: 5px 10px; border-radius: 7px; cursor: pointer;
+            transition: all 0.18s; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .scope-pill-btn:hover { color: #1e293b; background: rgba(255,255,255,0.6); }
+        .scope-pill-btn.active { background: #fff; color: #1e3c72; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+        .scope-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
         /* INTELLIGENCE LISTS */
-        .lists-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 30px; }
-        .list-card { background: #fff; padding: 25px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); }
-        .list-title { font-size: 1.1em; font-weight: 700; color: #1a2b4c; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+        .list-title { font-size: 1.08em; font-weight: 700; color: #1a2b4c; margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .intelligence-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
-        .intelligence-list li { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f1f2f6; }
+        .intelligence-list li { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid #f1f2f6; gap: 10px; }
         .intelligence-list li:last-child { border-bottom: none; }
-        .item-main { font-weight: 600; color: #2c3e50; font-size: 0.95em; }
-        .item-sub { color: #7f8c8d; font-size: 0.85em; }
-        .item-value { font-weight: 700; color: #e74c3c; background: #fdedec; padding: 4px 10px; border-radius: 6px; font-size: 0.9em;}
-        .item-value-green { font-weight: 700; color: #27ae60; background: #e8f8f5; padding: 4px 10px; border-radius: 6px; font-size: 0.9em;}
+        .item-main { font-weight: 600; color: #2c3e50; font-size: 0.93em; }
+        .item-sub { color: #7f8c8d; font-size: 0.82em; }
+        .item-value { font-weight: 700; color: #e74c3c; background: #fdedec; padding: 4px 10px; border-radius: 6px; font-size: 0.86em; white-space: nowrap; }
+        .item-value-green { font-weight: 700; color: #27ae60; background: #e8f8f5; padding: 4px 10px; border-radius: 6px; font-size: 0.86em; white-space: nowrap; }
 
-        ::-webkit-scrollbar { width: 6px; }
+        /* WORKFORCE ANALYTICS BAR & CONTROLS */
+        .analytics-filter-bar {
+            background: #fff; border-radius: 18px; padding: 18px 22px; margin-bottom: 22px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.035); border: 1px solid #e9eef5;
+            display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px;
+        }
+        .filter-group { display: flex; flex-direction: column; gap: 4px; }
+        .filter-group label { font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-bottom: 0; }
+        .quick-range-btns .btn { font-size: 0.78rem; font-weight: 600; border-radius: 8px; padding: 5px 10px; }
+        .quick-range-btns .btn.active { background-color: #1e3c72; color: #fff; border-color: #1e3c72; }
+
+        /* OPS KPI MINI GRID (CLICKABLE) */
+        .ops-kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 15px; margin-bottom: 22px; }
+        @media (max-width: 1400px) { .ops-kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+        @media (max-width: 768px) { .ops-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+        .ops-kpi-card {
+            background: #fff; border-radius: 16px; padding: 18px 18px;
+            box-shadow: 0 3px 14px rgba(0,0,0,0.035); border: 1px solid #edf1f7;
+            display: flex; flex-direction: column; justify-content: space-between;
+            cursor: pointer; position: relative; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+        }
+        .ops-kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 22px rgba(30, 60, 114, 0.1);
+            border-color: #bfdbfe;
+        }
+        .ops-kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .ops-kpi-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.4px; }
+        .ops-kpi-icon { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.95rem; }
+        .ops-kpi-num { font-size: 1.65rem; font-weight: 800; color: #1e293b; line-height: 1.15; }
+        .ops-kpi-foot { font-size: 0.78rem; color: #64748b; margin-top: 6px; display: flex; justify-content: space-between; align-items: center; }
+        .ops-kpi-zoom-hint { font-size: 0.7rem; color: #94a3b8; opacity: 0.7; }
+        .ops-kpi-card:hover .ops-kpi-zoom-hint { opacity: 1; color: #2563eb; }
+
+        /* PERSONNEL SCORECARD TABLE & MATRIX */
+        .analytics-table th {
+            font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.4px; color: #475569;
+            background-color: #f8fafc; border-top: none !important; border-bottom: 2px solid #e2e8f0 !important;
+            vertical-align: middle !important; white-space: nowrap;
+        }
+        .analytics-table td { vertical-align: middle !important; font-size: 0.87rem; color: #1e293b; padding: 10px 12px !important; }
+        .analytics-table tbody tr { transition: background-color 0.15s; }
+        .analytics-table tbody tr:hover { background-color: #f1f5f9 !important; }
+        .user-avatar-sm {
+            width: 32px; height: 32px; border-radius: 50%;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            color: #fff; font-weight: 700; font-size: 0.8rem;
+            display: inline-flex; align-items: center; justify-content: center;
+            margin-right: 10px; flex-shrink: 0;
+        }
+        .sla-bar-bg { width: 68px; height: 7px; background: #e2e8f0; border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+        .sla-bar-fill { height: 100%; border-radius: 99px; }
+
+        /* HEATMAP MATRIX */
+        .matrix-cell {
+            text-align: center; font-weight: 700; border-radius: 7px; min-width: 58px;
+            font-size: 0.83rem; cursor: pointer; transition: transform 0.12s, box-shadow 0.12s;
+        }
+        .matrix-cell:hover { transform: scale(1.08); box-shadow: 0 3px 8px rgba(0,0,0,0.16); }
+        .type-freq-bar { height: 6px; border-radius: 99px; background: #e2e8f0; overflow: hidden; margin-top: 4px; display: flex; }
+        .type-freq-seg { height: 100%; }
+
+        /* MULTI-SELECT PERSONNEL DROPDOWN & COMPARISON PANEL */
+        .multi-select-dropdown { position: relative; min-width: 225px; }
+        .multi-select-trigger {
+            width: 100%; height: 31px; padding: 4px 10px; font-size: 0.84rem;
+            background: #fff; border: 1px solid #ced4da; border-radius: 8px;
+            display: flex; align-items: center; justify-content: space-between;
+            cursor: pointer; color: #334155; font-weight: 600; transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .multi-select-trigger:hover, .multi-select-trigger.open { border-color: #3b82f6; box-shadow: 0 0 0 0.15rem rgba(59,130,246,0.15); }
+        .multi-select-menu {
+            position: absolute; top: calc(100% + 5px); left: 0; width: 275px;
+            background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14); z-index: 1080;
+            display: none; padding: 10px;
+        }
+        .multi-select-menu.show { display: block; animation: fadeInMenu 0.15s ease-out; }
+        @keyframes fadeInMenu { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+        .multi-select-list { max-height: 225px; overflow-y: auto; margin: 6px 0; }
+        .multi-select-item {
+            display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+            border-radius: 7px; cursor: pointer; font-size: 0.85rem; color: #1e293b;
+            margin-bottom: 2px; user-select: none;
+        }
+        .multi-select-item:hover { background: #f1f5f9; }
+        .multi-select-item input[type="checkbox"] { cursor: pointer; width: 15px; height: 15px; accent-color: #1e3c72; }
+
+        .selected-personnel-bar {
+            display: none; flex-wrap: wrap; align-items: center; gap: 8px;
+            margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e2e8f0; width: 100%;
+        }
+        .selected-personnel-bar.active { display: flex; }
+        .personnel-chip {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+            background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe;
+        }
+        .personnel-chip .chip-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+        .personnel-chip .chip-remove { cursor: pointer; color: #64748b; font-size: 0.85rem; line-height: 1; margin-left: 2px; }
+        .personnel-chip .chip-remove:hover { color: #dc2626; }
+
+        /* HEAD-TO-HEAD COMPARISON PANEL */
+        .comparison-arena-card {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border: 1.5px solid #cbd5e1; border-radius: 20px; padding: 24px; margin-bottom: 24px;
+            box-shadow: 0 6px 24px rgba(30, 60, 114, 0.06); display: none;
+        }
+        .comparison-arena-card.active { display: block; }
+        .comp-best-cell { background-color: #ecfdf5 !important; color: #047857 !important; font-weight: 800 !important; border-radius: 6px; }
+        .comp-leader-badge {
+            display: inline-block; font-size: 0.68rem; padding: 1px 6px; border-radius: 99px;
+            background: #d1fae5; color: #065f46; font-weight: 800; margin-left: 4px; vertical-align: middle;
+        }
+
+        /* ============================================================================
+           🔥 KESİN MODAL KAYDIRMA (SCROLL) DÜZELTMESİ (shared-styles.css çakışmasını ezer)
+           ============================================================================ */
+        .dashboard-bs-modal.modal {
+            padding: 14px !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+        }
+        .dashboard-bs-modal.modal.show {
+            display: block !important; /* shared-styles.css display:flex kuralını standart Bootstrap davranışına döndürür */
+        }
+        .dashboard-bs-modal .modal-dialog {
+            margin: 1.25rem auto !important;
+            max-width: 1220px;
+            width: 96%;
+        }
+        .dashboard-bs-modal .modal-dialog.modal-xxl {
+            max-width: 1420px;
+        }
+        .dashboard-bs-modal .modal-content {
+            padding: 0 !important; /* shared-styles.css 30px padding'ini sıfırlar */
+            max-height: calc(100vh - 2.5rem) !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important; /* Scroll modal-body üzerinde çalışsın */
+            border-radius: 16px !important;
+            border: none !important;
+        }
+        .dashboard-bs-modal .modal-header {
+            margin-bottom: 0 !important;
+            padding: 16px 24px !important;
+            flex-shrink: 0 !important;
+            border-bottom: 1px solid rgba(255,255,255,0.15) !important;
+        }
+        .dashboard-bs-modal .modal-header .modal-title {
+            color: #fff !important;
+            font-size: 1.15rem !important;
+        }
+        .dashboard-bs-modal .modal-body {
+            padding: 22px 24px !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            flex: 1 1 auto !important;
+            min-height: 0 !important; /* Flex container içinde scroll'un kilitlenmesini önler */
+            max-height: calc(100vh - 155px) !important;
+            background-color: #f8fafc;
+        }
+        .dashboard-bs-modal .modal-footer {
+            margin-top: 0 !important;
+            padding: 12px 24px !important;
+            flex-shrink: 0 !important;
+            background-color: #fff;
+            border-top: 1px solid #e2e8f0 !important;
+        }
+
+        /* SCOPE BADGE COLORS */
+        .badge-scope-dom-tr { background: #dbeafe; color: #1e40af; font-weight: 700; }
+        .badge-scope-dom-int { background: #fef3c7; color: #b45309; font-weight: 700; }
+        .badge-scope-for-tr { background: #d1fae5; color: #065f46; font-weight: 700; }
+        .badge-scope-other { background: #f1f5f9; color: #475569; font-weight: 700; }
+
+        ::-webkit-scrollbar { width: 7px; height: 7px; }
         ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 10px; }
-        ::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-        @media (max-width: 1200px) { .charts-grid, .lists-grid { grid-template-columns: 1fr; } }
         .financial-module { display: none; }
     </style>
 </head>
 <body>
-    <div id="notification-container" class="notification-container"></div> <div id="layout-placeholder"></div>
+    <div id="notification-container" class="notification-container"></div>
+    <div id="layout-placeholder"></div>
     <div class="page-wrapper">
         <main class="main-container">
             
             <div class="dashboard-header">
                 <div>
                     <h1 class="welcome-title">Executive Dashboard</h1>
-                    <p class="welcome-subtitle">Finansal ve Operasyonel Performans Özeti</p>
+                    <p class="welcome-subtitle">Finansal, Operasyonel ve Müvekkil Kapsamlı İş Yükü Analitiği</p>
                 </div>
                 <div class="date-display" id="currentDate">--</div>
             </div>
 
+            <!-- ÜST EXECUTIVE KPI KARTLARI (Tıklanabilir Geniş Detay Modal Destekli) -->
             <div class="kpi-grid">
-                <div class="kpi-card success financial-module">
+                <div class="kpi-card success financial-module clickable-kpi" data-exec-kpi="collection" title="Detaylı tahsilat listesini görmek için tıklayın">
                     <div class="kpi-title">Tahsilat Performansı</div>
                     <div class="kpi-value" id="kpiCollectionRate">%0</div>
                     <div class="kpi-subtext">
@@ -89,13 +293,13 @@
                     </div>
                 </div>
 
-                <div class="kpi-card primary financial-module">
+                <div class="kpi-card primary financial-module clickable-kpi" data-exec-kpi="profitability" title="Hizmet ve harç karlılık kırılımını görmek için tıklayın">
                     <div class="kpi-title">Hizmet Karlılık Oranı</div>
                     <div class="kpi-value" id="kpiProfitMargin">%0</div>
                     <div class="kpi-subtext">Cironun ne kadarı size (Hizmet Bedeli) kalıyor?</div>
                 </div>
 
-                <div class="kpi-card danger financial-module">
+                <div class="kpi-card danger financial-module clickable-kpi" data-exec-kpi="receivables" title="Tüm bekleyen alacakları ve cari listesini görmek için tıklayın">
                     <div class="kpi-title">Bekleyen Toplam Alacak (Risk)</div>
                     <div class="kpi-value" id="kpiTotalUnpaid">0 TL</div>
                     <div class="kpi-subtext d-flex flex-column align-items-start" style="gap: 5px; margin-top: 5px;">
@@ -116,17 +320,14 @@
                                 <span class="font-weight-bold"><i class="fas fa-calculator text-primary"></i> Toplam Brüt Alacak:</span>
                                 <span class="font-weight-bold text-dark" id="kpiGrossReceivable">0 TL</span>
                             </div>
-                            
-                            <!-- 🔥 YENİ EKLENEN BİLGİ NOTU -->
                             <div class="mt-2 pt-2 border-top text-muted" style="font-size: 0.85em; line-height: 1.3;">
                                 <i class="fas fa-info-circle text-info"></i> <strong>Bilgi:</strong> Net alacak tutarına hizmet bedelleri ve kurum harçları dahildir (Yurtdışı maliyetler hariçtir).
                             </div>
-                            
                         </div>
                     </div>
                 </div>
 
-                <div class="kpi-card warning">
+                <div class="kpi-card warning clickable-kpi" data-exec-kpi="portfolio" title="Detaylı portföy dağılımını ve yenileme listesini görmek için tıklayın">
                     <div class="kpi-title">Aktif Portföy Büyüklüğü</div>
                     <div class="kpi-value" id="kpiTotalPortfolio">0</div>
                     <div class="kpi-subtext">
@@ -136,7 +337,7 @@
                 </div>
             </div>
 
-            <hr class="my-5">
+            <hr class="my-4">
 
             <!-- TABS -->
             <ul class="nav nav-tabs mb-4" id="dashboardTabs" role="tablist">
@@ -147,18 +348,17 @@
                 </li>
                 <li class="nav-item" role="presentation">
                     <a class="nav-link font-weight-bold" id="business-tab" data-toggle="tab" href="#business-data" role="tab" aria-controls="business-data" aria-selected="false">
-                        <i class="fas fa-tasks mr-2"></i>İş Verileri
+                        <i class="fas fa-chart-pie mr-2"></i>İş &amp; Personel Analitiği
                     </a>
                 </li>
             </ul>
 
             <!-- TAB CONTENT -->
             <div class="tab-content" id="dashboardTabsContent">
-                <!-- FİNANSAL VERİLER BÖLÜMÜ (DEFAULT) -->
+                <!-- FİNANSAL VERİLER BÖLÜMÜ -->
                 <div class="tab-pane fade show active" id="financial-data" role="tabpanel" aria-labelledby="financial-tab">
-                    <div class="pt-3 financial-module">
+                    <div class="pt-2 financial-module">
                         <div class="row">
-                            <!-- Aylık Trend (Mevcut) -->
                             <div class="col-lg-8 mb-4">
                                 <div class="chart-card">
                                     <div class="chart-header">
@@ -167,10 +367,12 @@
                                     <div class="chart-container"><canvas id="financialTrendChart"></canvas></div>
                                 </div>
                             </div>
-                            <!-- Döviz Riski (Mevcut) -->
                             <div class="col-lg-4 mb-4">
                                 <div class="list-card">
-                                    <div class="list-title"><i class="fas fa-coins text-warning"></i> Bekleyen Alacaklar (Döviz Bazlı)</div>
+                                    <div class="list-title">
+                                        <span><i class="fas fa-coins text-warning mr-1"></i> Bekleyen Alacaklar (Döviz Bazlı)</span>
+                                        <button type="button" class="card-expand-btn" data-exec-kpi="receivables"><i class="fas fa-expand-alt"></i> Genişlet</button>
+                                    </div>
                                     <ul class="intelligence-list" id="currencyRiskList">
                                         <li>Yükleniyor...</li>
                                     </ul>
@@ -178,16 +380,15 @@
                             </div>
                         </div>
                         <div class="row">
-                            <!-- En Yüksek Alacaklar (Mevcut) -->
                             <div class="col-lg-12 mb-4">
                                 <div class="list-card">
-                                    <div class="list-title mb-2"><i class="fas fa-exclamation-circle text-danger"></i> En Yüksek Kasa Alacakları</div>
-                                    
-                                    <!-- 🔥 YENİ EKLENEN BİLGİ NOTU -->
+                                    <div class="list-title mb-2">
+                                        <span><i class="fas fa-exclamation-circle text-danger mr-1"></i> En Yüksek Kasa Alacakları</span>
+                                        <button type="button" class="card-expand-btn" data-exec-kpi="receivables"><i class="fas fa-expand-alt"></i> Tüm Carileri Gör</button>
+                                    </div>
                                     <div class="text-muted mb-3 pb-2 border-bottom" style="font-size: 0.85em;">
                                         <i class="fas fa-info-circle text-info"></i> <strong>Bilgi:</strong> Net tutar; yurtdışı maliyetler hariç olmak üzere, hizmet bedelleri ve kurum harçlarının toplamını ifade eder.
                                     </div>
-                                    
                                     <ul class="intelligence-list" id="topDebtorsList">
                                         <li>Yükleniyor...</li>
                                     </ul>
@@ -197,89 +398,440 @@
                     </div>
                 </div>
 
-                <!-- İŞ VERİLERİ BÖLÜMÜ -->
+                <!-- İŞ & PERSONEL ANALİTİĞİ BÖLÜMÜ -->
                 <div class="tab-pane fade" id="business-data" role="tabpanel" aria-labelledby="business-tab">
-                    <div class="pt-3">
-                        <div class="row">
-                            <!-- Kullanıcı Görev Dağılımı -->
-                            <div class="col-lg-12 mb-4">
-                                <div class="chart-card">
-                                    <div class="chart-header">
-                                        <h5 class="chart-title mb-0"><i class="fas fa-chart-bar mr-2"></i>Kullanıcı Görev Dağılımı</h5>
-                                        <div class="d-flex align-items-center" id="taskDistributionFilters">
-                                            <input type="date" id="startDateFilter" class="form-control form-control-sm mr-2" style="width: 150px;">
-                                            <input type="date" id="endDateFilter" class="form-control form-control-sm mr-2" style="width: 150px;">
-                                            <button id="applyTaskFilters" class="btn btn-sm btn-primary"><i class="fas fa-filter"></i></button>
-                                            <button id="clearTaskFilters" class="btn btn-sm btn-secondary ml-1"><i class="fas fa-times"></i></button>
+                    <div class="pt-1">
+
+                        <!-- 1. FİLTRE VE KONTROL ÇUBUĞU -->
+                        <div class="analytics-filter-bar">
+                            <div class="d-flex flex-wrap align-items-end" style="gap: 10px;">
+                                <div class="filter-group">
+                                    <label for="startDateFilter">Başlangıç</label>
+                                    <input type="date" id="startDateFilter" class="form-control form-control-sm" style="width: 138px; border-radius: 8px;">
+                                </div>
+                                <div class="filter-group">
+                                    <label for="endDateFilter">Bitiş</label>
+                                    <input type="date" id="endDateFilter" class="form-control form-control-sm" style="width: 138px; border-radius: 8px;">
+                                </div>
+                                <div class="filter-group">
+                                    <label for="clientScopeFilter">Müvekkil / İş Kapsamı</label>
+                                    <select id="clientScopeFilter" class="form-control form-control-sm" style="width: 205px; border-radius: 8px;">
+                                        <option value="all">Tüm Müvekkil Kapsamları</option>
+                                        <option value="domestic_tr">Yerli Müvekkil (Yurtiçi İşi)</option>
+                                        <option value="domestic_foreign">Yerli Müvekkilin Yurtdışı İşi</option>
+                                        <option value="foreign_tr">Yabancı Müvekkilin Yurtiçi İşi</option>
+                                        <option value="foreign_foreign">Yabancı Müvekkil (Yurtdışı)</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <label for="ipCategoryFilter">IP Kategorisi</label>
+                                    <select id="ipCategoryFilter" class="form-control form-control-sm" style="width: 138px; border-radius: 8px;">
+                                        <option value="all">Tüm Kategoriler</option>
+                                        <option value="trademark">Marka</option>
+                                        <option value="patent">Patent</option>
+                                        <option value="design">Tasarım</option>
+                                        <option value="litigation">Dava / Hukuk</option>
+                                        <option value="accrual">Finans / Tahakkuk</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <label for="taskTypeFilter">İş Tipi</label>
+                                    <select id="taskTypeFilter" class="form-control form-control-sm" style="width: 195px; border-radius: 8px;">
+                                        <option value="all">Tüm İş Tipleri</option>
+                                    </select>
+                                </div>
+                                <div class="filter-group">
+                                    <label>Personel (Çoklu Kıyaslama)</label>
+                                    <div class="multi-select-dropdown" id="personnelMultiSelect">
+                                        <button type="button" class="multi-select-trigger" id="personnelMultiTrigger">
+                                            <span id="personnelMultiLabel" class="text-truncate"><i class="fas fa-users text-primary mr-1"></i> Tüm Personel</span>
+                                            <i class="fas fa-chevron-down small text-muted ml-2"></i>
+                                        </button>
+                                        <div class="multi-select-menu" id="personnelMultiMenu">
+                                            <input type="text" id="personnelMultiSearch" class="form-control form-control-sm mb-1" placeholder="Personel ara..." autocomplete="off">
+                                            <div class="d-flex justify-content-between px-1 py-1 border-bottom small">
+                                                <a href="#" id="personnelSelectAllBtn" class="font-weight-bold text-primary">Tümünü Seç</a>
+                                                <a href="#" id="personnelClearSelectionBtn" class="font-weight-bold text-danger">Temizle (Tümü)</a>
+                                            </div>
+                                            <div class="multi-select-list" id="personnelMultiList"></div>
+                                            <div class="pt-2 border-top d-flex justify-content-between align-items-center">
+                                                <small class="text-muted" id="personnelSelectionHint">Tümü aktif</small>
+                                                <button type="button" id="personnelApplyInlineBtn" class="btn btn-xs btn-primary btn-sm py-1 px-3 font-weight-bold" style="border-radius:7px;">Kıyasla &amp; Uygula</button>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="chart-container" style="height: 400px; cursor: pointer;">
-                                        <canvas id="taskDistributionChart"></canvas>
+                                </div>
+                                <div class="d-flex align-items-center" style="gap: 6px;">
+                                    <button id="applyTaskFilters" class="btn btn-sm btn-primary font-weight-bold px-3" style="border-radius: 8px; height: 31px;">
+                                        <i class="fas fa-filter mr-1"></i> Uygula
+                                    </button>
+                                    <button id="clearTaskFilters" class="btn btn-sm btn-outline-secondary px-2" title="Filtreleri Sıfırla" style="border-radius: 8px; height: 31px;">
+                                        <i class="fas fa-undo"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-column align-items-end" style="gap: 4px;">
+                                <span style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: #64748b;">Hızlı Dönem Seçimi</span>
+                                <div class="btn-group quick-range-btns" role="group">
+                                    <button type="button" class="btn btn-outline-secondary" data-range="30">Son 30 Gün</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-range="90">Son 90 Gün</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-range="180">Son 6 Ay</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-range="ytd">Bu Yıl</button>
+                                    <button type="button" class="btn btn-outline-secondary active" data-range="all">Tüm Zamanlar</button>
+                                </div>
+                            </div>
+
+                            <div class="selected-personnel-bar" id="selectedPersonnelBar">
+                                <span class="small font-weight-bold text-uppercase text-secondary mr-1"><i class="fas fa-balance-scale text-primary mr-1"></i> Kıyaslanan Personel:</span>
+                                <div id="selectedPersonnelChips" class="d-flex flex-wrap align-items-center" style="gap: 6px;"></div>
+                                <button type="button" id="clearComparisonBtn" class="btn btn-sm btn-link text-danger p-0 ml-auto font-weight-bold" style="font-size: 0.8rem;">
+                                    <i class="fas fa-times-circle mr-1"></i>Kıyaslamayı Kapat (Tümünü Göster)
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 2. OPERASYONEL ÖZET KPI KARTLARI (6 TIKLANABİLİR KART -> GENİŞ DETAY MODALI AÇAR) -->
+                        <div class="ops-kpi-grid">
+                            <div class="ops-kpi-card" data-ops-card="total" title="Geniş ekranda tüm iş kırılımını görmek için tıklayın">
+                                <div class="ops-kpi-top">
+                                    <span class="ops-kpi-label">Gelen Toplam İş</span>
+                                    <span class="ops-kpi-icon" style="background:#eef2ff; color:#4f46e5;"><i class="fas fa-layer-group"></i></span>
+                                </div>
+                                <div class="ops-kpi-num" id="opsTotalTasks">0</div>
+                                <div class="ops-kpi-foot">
+                                    <span id="opsDailyVelocity">Günlük ort. 0 iş</span>
+                                    <i class="fas fa-expand-alt ops-kpi-zoom-hint"></i>
+                                </div>
+                            </div>
+
+                            <div class="ops-kpi-card" data-ops-card="active" title="Aktif iş yükü ve onay bekleyen işleri geniş modalda görmek için tıklayın">
+                                <div class="ops-kpi-top">
+                                    <span class="ops-kpi-label">Aktif İş Yükü</span>
+                                    <span class="ops-kpi-icon" style="background:#e0f2fe; color:#0284c7;"><i class="fas fa-briefcase"></i></span>
+                                </div>
+                                <div class="ops-kpi-num" id="opsActiveTasks">0</div>
+                                <div class="ops-kpi-foot">
+                                    <span id="opsWaitingClientSub">0 müvekkil onayında</span>
+                                    <i class="fas fa-expand-alt ops-kpi-zoom-hint"></i>
+                                </div>
+                            </div>
+
+                            <div class="ops-kpi-card" data-ops-card="completed" title="Tamamlanan işlerin personel ve kapsam kırılımını görmek için tıklayın">
+                                <div class="ops-kpi-top">
+                                    <span class="ops-kpi-label">Tamamlanan İş</span>
+                                    <span class="ops-kpi-icon" style="background:#dcfce7; color:#16a34a;"><i class="fas fa-check-double"></i></span>
+                                </div>
+                                <div class="ops-kpi-num" id="opsCompletedTasks">0</div>
+                                <div class="ops-kpi-foot">
+                                    <span id="opsCompletionRateSub">%0 tamamlanma</span>
+                                    <i class="fas fa-expand-alt ops-kpi-zoom-hint"></i>
+                                </div>
+                            </div>
+
+                            <div class="ops-kpi-card" data-ops-card="duration" title="Süre dağılımını ve en hızlı/en uzun süren işleri görmek için tıklayın">
+                                <div class="ops-kpi-top">
+                                    <span class="ops-kpi-label">Ort. / Medyan Süre</span>
+                                    <span class="ops-kpi-icon" style="background:#fef3c7; color:#d97706;"><i class="fas fa-stopwatch"></i></span>
+                                </div>
+                                <div class="ops-kpi-num" id="opsAvgCycleTime">0g</div>
+                                <div class="ops-kpi-foot">
+                                    <span id="opsMedianCycleSub">Medyan: 0 gün</span>
+                                    <i class="fas fa-expand-alt ops-kpi-zoom-hint"></i>
+                                </div>
+                            </div>
+
+                            <div class="ops-kpi-card" data-ops-card="sla" title="Zamanında ve gecikmeli tamamlanan işlerin SLA analizini görmek için tıklayın">
+                                <div class="ops-kpi-top">
+                                    <span class="ops-kpi-label">Zamanında Bitirme (SLA)</span>
+                                    <span class="ops-kpi-icon" style="background:#ecfdf5; color:#059669;"><i class="fas fa-bullseye"></i></span>
+                                </div>
+                                <div class="ops-kpi-num" id="opsSlaRate">%100</div>
+                                <div class="ops-kpi-foot">
+                                    <span id="opsSlaSub">Son tarihe uyum</span>
+                                    <i class="fas fa-expand-alt ops-kpi-zoom-hint"></i>
+                                </div>
+                            </div>
+
+                            <div class="ops-kpi-card" data-ops-card="overdue" title="Geciken ve önümüzdeki 7 gün içinde vadesi dolacak işleri görmek için tıklayın">
+                                <div class="ops-kpi-top">
+                                    <span class="ops-kpi-label">Geciken / Kritik İş</span>
+                                    <span class="ops-kpi-icon" style="background:#fee2e2; color:#dc2626;"><i class="fas fa-exclamation-triangle"></i></span>
+                                </div>
+                                <div class="ops-kpi-num text-danger" id="opsOverdueTasks">0</div>
+                                <div class="ops-kpi-foot">
+                                    <span id="opsUpcoming7dSub">7 gün içinde: 0 iş</span>
+                                    <i class="fas fa-expand-alt ops-kpi-zoom-hint"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 2.5 ÇOKLU PERSONEL BAŞA BAŞ KIYASLAMA ARENASI (2+ Personel Seçildiğinde Otomatik Açılır) -->
+                        <div class="comparison-arena-card" id="personnelComparisonArena">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap mb-3 pb-2 border-bottom" style="gap: 10px;">
+                                <div>
+                                    <h5 class="chart-title" style="font-size: 1.18em;">
+                                        <i class="fas fa-balance-scale-right text-primary"></i> Seçili Personel Başa Baş Kıyaslama Analizi
+                                        <span class="badge badge-primary ml-2" id="comparisonCountBadge" style="font-size: 0.75rem;">0 Kişi</span>
+                                    </h5>
+                                    <div class="chart-subtitle">Seçtiğiniz personellerin iş hacmi, müvekkil kapsamı dağılımı, tamamlama hızı ve SLA uyumunun yan yana karşılaştırması</div>
+                                </div>
+                            </div>
+
+                            <div class="table-responsive mb-4">
+                                <table class="table table-bordered analytics-table mb-0 bg-white" id="headToHeadComparisonTable">
+                                    <thead id="comparisonTableHead"></thead>
+                                    <tbody id="comparisonTableBody"></tbody>
+                                </table>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-lg-6 mb-3 mb-lg-0">
+                                    <div class="p-3 bg-white rounded border h-100">
+                                        <div class="font-weight-bold text-dark mb-1" style="font-size: 0.95rem;">
+                                            <i class="fas fa-layer-group text-info mr-1"></i> İş Tipine Göre Kıyaslama (En Yoğun 8 İş Tipi)
+                                        </div>
+                                        <div class="text-muted small mb-2">Seçili personellerin aynı iş tiplerindeki iş üstlenme adetleri</div>
+                                        <div style="position: relative; height: 300px;">
+                                            <canvas id="comparisonTypeGroupedChart"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-lg-6">
+                                    <div class="p-3 bg-white rounded border h-100">
+                                        <div class="font-weight-bold text-dark mb-1" style="font-size: 0.95rem;">
+                                            <i class="fas fa-chart-line text-success mr-1"></i> Aylık İş Tamamlama Temposu Kıyaslaması
+                                        </div>
+                                        <div class="text-muted small mb-2">Seçili personellerin aylara göre bitirdiği iş sayılarının trend karşılaştırması</div>
+                                        <div style="position: relative; height: 300px;">
+                                            <canvas id="comparisonMonthlyOutputChart"></canvas>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
+
+                        <!-- 3. PERSONEL İŞ YÜKÜ & SÜRE GRAFİKLERİ -->
                         <div class="row">
-                            <!-- Görev Tamamlama Süreleri -->
+                            <div class="col-lg-7 mb-4">
+                                <div class="chart-card h-100">
+                                    <div class="chart-header">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-users-cog text-primary"></i> Personel İş Yükü ve Statü Dağılımı</h5>
+                                            <div class="chart-subtitle">Personel karnesi için çubuğa tıklayın</div>
+                                        </div>
+                                        <button type="button" class="card-expand-btn" data-expand-widget="workload"><i class="fas fa-expand-alt"></i> Geniş Görünüm</button>
+                                    </div>
+                                    <div class="chart-container" style="height: 360px; cursor: pointer;">
+                                        <canvas id="taskDistributionChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="col-lg-5 mb-4">
-                                <div class="list-card" style="padding:0; height: 100%;">
-                                    <div class="list-title" style="padding: 25px 25px 0 25px;"><i class="fas fa-clock mr-2"></i>Görev Tamamlama Süreleri</div>
+                                <div class="chart-card h-100">
+                                    <div class="chart-header">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-tachometer-alt text-warning"></i> Personel Bazlı Tamamlama Hızı (Gün)</h5>
+                                            <div class="chart-subtitle">Ortalama ve medyan bitirme süresi karşılaştırması</div>
+                                        </div>
+                                        <button type="button" class="card-expand-btn" data-expand-widget="duration"><i class="fas fa-expand-alt"></i> Geniş Görünüm</button>
+                                    </div>
+                                    <div class="chart-container" style="height: 360px;">
+                                        <canvas id="userDurationBenchmarkChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. İŞ TİPİ GELME FREKANSI (MÜVEKKİL KAPSAMI DESTEKLİ) & AYLIK TREND -->
+                        <div class="row">
+                            <div class="col-lg-6 mb-4">
+                                <div class="chart-card h-100">
+                                    <div class="chart-header">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-chart-bar text-info"></i> İş Tipi Gelme Frekansı (En Yoğun 12 İş Tipi)</h5>
+                                            <div class="chart-subtitle">Müvekkil kırılımı ve personel dağılımını görmek için <strong>grafikteki çubuğa tıklayın</strong> veya görünüm modunu değiştirin</div>
+                                        </div>
+                                        <div class="d-flex align-items-center" style="gap: 6px;">
+                                            <div class="scope-segment-pills" id="freqChartViewModePills">
+                                                <button type="button" class="scope-pill-btn active" data-freq-mode="status" title="Gelen ve Aktif Bekleyen olarak göster">Genel</button>
+                                                <button type="button" class="scope-pill-btn" data-freq-mode="client_scope" title="Yerli Müvekkil / Yerli Yurtdışı / Yabancı Yurtiçi olarak yığılmış göster">
+                                                    <i class="fas fa-globe-americas text-primary"></i> Müvekkil Kırılımı
+                                                </button>
+                                            </div>
+                                            <button type="button" class="card-expand-btn" data-expand-widget="type_frequency"><i class="fas fa-expand-alt"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="chart-container" style="height: 375px; cursor: pointer;">
+                                        <canvas id="taskTypeFrequencyChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-lg-6 mb-4">
+                                <div class="chart-card h-100">
+                                    <div class="chart-header">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-chart-line text-success"></i> İş Geliş Frekansı ve Tamamlama Akışı</h5>
+                                            <div class="chart-subtitle">Aylık açılan yeni iş hacmi ile kapatılan iş sayısının karşılaştırması</div>
+                                        </div>
+                                        <button type="button" class="card-expand-btn" data-expand-widget="arrival_trend"><i class="fas fa-expand-alt"></i> Geniş Görünüm</button>
+                                    </div>
+                                    <div class="chart-container" style="height: 375px;">
+                                        <canvas id="taskArrivalTrendChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 5. DETAYLI PERSONEL PERFORMANS KARNESİ TABLOSU -->
+                        <div class="row">
+                            <div class="col-lg-12 mb-4">
+                                <div class="list-card">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap mb-3" style="gap: 10px;">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-id-card-alt text-primary"></i> Personel Çalışma Durumu ve Performans Karnesi</h5>
+                                            <div class="chart-subtitle">Kullanıcı bazlı iş yükü, müvekkil kapsam dağılımı, geciken işler, SLA uyumu ve tamamlama süreleri (Detay için satıra tıklayın)</div>
+                                        </div>
+                                        <div class="d-flex align-items-center" style="gap: 8px;">
+                                            <button type="button" id="compareCheckedRowsBtn" class="btn btn-sm btn-outline-primary font-weight-bold" style="display:none; border-radius: 8px;">
+                                                <i class="fas fa-balance-scale mr-1"></i> Seçilenleri Kıyasla (<span id="checkedRowsCount">0</span>)
+                                            </button>
+                                            <input type="text" id="personnelTableSearch" class="form-control form-control-sm" placeholder="Personel ara..." style="width: 210px; border-radius: 8px;">
+                                        </div>
+                                    </div>
                                     <div class="table-responsive">
-                                        <table class="table table-hover table-striped mb-0">
-                                            <thead class="thead-light">
+                                        <table class="table table-hover analytics-table mb-0">
+                                            <thead>
                                                 <tr>
-                                                    <th>Kullanıcı</th>
-                                                    <th class="text-center">Bitirilen İş</th>
+                                                    <th style="width: 36px;" class="text-center" title="Kıyaslamak için seçin"><i class="fas fa-check-square text-muted"></i></th>
+                                                    <th>Personel</th>
+                                                    <th class="text-center">Toplam İş</th>
+                                                    <th class="text-center" title="Yerli Müvekkil (TR) / Yerli Müvekkil Yurtdışı / Yabancı Müvekkil (TR)">Kapsam (Yerli / YD / Yab.)</th>
+                                                    <th class="text-center">Aktif Yük</th>
+                                                    <th class="text-center">Onayda</th>
+                                                    <th class="text-center">Geciken</th>
+                                                    <th class="text-center">Bitirilen</th>
                                                     <th class="text-center">Ort. Süre</th>
-                                                    <th class="text-center">Min. Süre</th>
-                                                    <th class="text-center">Max. Süre</th>
+                                                    <th class="text-center">Medyan</th>
+                                                    <th class="text-center">Min / Max</th>
+                                                    <th class="text-center">SLA Uyumu</th>
+                                                    <th>En Yoğun İş Tipi</th>
                                                 </tr>
                                             </thead>
                                             <tbody id="completionTimeTableBody">
-                                                <!-- JS ile doldurulacak -->
+                                                <tr><td colspan="13" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-2"></i>Analitik veriler yükleniyor...</td></tr>
                                             </tbody>
                                         </table>
                                     </div>
                                 </div>
                             </div>
-                            <!-- Portföy Dağılımı (Mevcut) -->
-                            <div class="col-lg-4 mb-4">
-                                <div class="chart-card h-100">
-                                    <div class="chart-header">
-                                        <div class="chart-title">Portföy Dağılımı</div>
+                        </div>
+
+                        <!-- 6. PERSONEL x İŞ TİPİ UZMANLIK MATRİSİ (KAPSAM SEKMELİ + HÜCRE TIKLAMA DESTEKLİ) & İŞ TİPİ TABLOSU -->
+                        <div class="row">
+                            <div class="col-lg-7 mb-4">
+                                <div class="list-card h-100">
+                                    <div class="d-flex justify-content-between align-items-start flex-wrap mb-3" style="gap: 10px;">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-th" style="color:#6f42c1;"></i> Personel × İş Tipi Dağılım Matrisi (Isı Haritası)</h5>
+                                            <div class="chart-subtitle">Hücredeki sayıya tıklayarak o personelin ilgili iş tipindeki <strong>Yerli / Yerli-Yurtdışı / Yabancı-Yurtiçi</strong> kırılımını ve iş listesini açabilirsiniz</div>
+                                        </div>
+                                        <button type="button" class="card-expand-btn" data-expand-widget="matrix"><i class="fas fa-expand-alt"></i> Tüm Matrisi Büyüt</button>
                                     </div>
-                                    <div class="chart-container"><canvas id="portfolioDistributionChart"></canvas></div>
+
+                                    <!-- Görüntüyü Bozmadan Tek Tıkla Kapsam Değiştirici Sekmeler -->
+                                    <div class="mb-3 d-flex align-items-center justify-content-between flex-wrap" style="gap: 8px;">
+                                        <div class="scope-segment-pills" id="matrixScopePills">
+                                            <button type="button" class="scope-pill-btn active" data-matrix-scope="all">
+                                                Tümü (<span id="matCntAll">0</span>)
+                                            </button>
+                                            <button type="button" class="scope-pill-btn" data-matrix-scope="domestic_tr">
+                                                <span class="scope-dot" style="background:#2563eb;"></span> Yerli Müvekkil (<span id="matCntDomTr">0</span>)
+                                            </button>
+                                            <button type="button" class="scope-pill-btn" data-matrix-scope="domestic_foreign">
+                                                <span class="scope-dot" style="background:#f59e0b;"></span> Yerli Müv. Yurtdışı (<span id="matCntDomInt">0</span>)
+                                            </button>
+                                            <button type="button" class="scope-pill-btn" data-matrix-scope="foreign_tr">
+                                                <span class="scope-dot" style="background:#10b981;"></span> Yabancı Müv. Yurtiçi (<span id="matCntForTr">0</span>)
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="table-responsive" id="workloadMatrixContainer">
+                                        <div class="text-center py-4 text-muted">Yükleniyor...</div>
+                                    </div>
                                 </div>
                             </div>
-                            <!-- Yaklaşan Yenilemeler (Mevcut) -->
-                            <div class="col-lg-3 mb-4">
+
+                            <div class="col-lg-5 mb-4">
                                 <div class="list-card h-100">
-                                    <div class="list-title"><i class="fas fa-clock text-info"></i> Yaklaşan Yenilemeler (Son 90 Gün)</div>
-                                    <ul class="intelligence-list" id="upcomingRenewalsList">
+                                    <div class="d-flex justify-content-between align-items-start mb-3" style="gap: 8px;">
+                                        <div>
+                                            <h5 class="chart-title"><i class="fas fa-sitemap text-info"></i> İş Tipi Frekans &amp; Kapsam Analizi</h5>
+                                            <div class="chart-subtitle">Müvekkil kapsamı dağılımı ve personel detayı için <strong>satıra tıklayın</strong></div>
+                                        </div>
+                                        <button type="button" class="card-expand-btn" data-expand-widget="type_table"><i class="fas fa-expand-alt"></i> Genişlet</button>
+                                    </div>
+                                    <div class="table-responsive" style="max-height: 410px; overflow-y: auto;">
+                                        <table class="table table-sm table-hover analytics-table mb-0">
+                                            <thead>
+                                                <tr>
+                                                    <th>İş Tipi</th>
+                                                    <th class="text-center">Gelen</th>
+                                                    <th class="text-center">Pay</th>
+                                                    <th class="text-center">Aktif</th>
+                                                    <th class="text-center">Ort. Süre</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="taskTypeBreakdownBody">
+                                                <tr><td colspan="5" class="text-center py-3 text-muted">Yükleniyor...</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 7. PORTFÖY ÖZETİ VE YAKLAŞAN YENİLEMELER -->
+                        <div class="row">
+                            <div class="col-lg-5 mb-4">
+                                <div class="chart-card h-100">
+                                    <div class="chart-header">
+                                        <div class="chart-title"><i class="fas fa-folder-open text-warning"></i> Aktif Portföy Dağılımı</div>
+                                        <button type="button" class="card-expand-btn" data-exec-kpi="portfolio"><i class="fas fa-expand-alt"></i> Genişlet</button>
+                                    </div>
+                                    <div class="chart-container" style="height: 280px;"><canvas id="portfolioDistributionChart"></canvas></div>
+                                </div>
+                            </div>
+                            <div class="col-lg-7 mb-4">
+                                <div class="list-card h-100">
+                                    <div class="list-title">
+                                        <span><i class="fas fa-clock text-info mr-1"></i> Yaklaşan Yenilemeler (Önümüzdeki 90 Gün)</span>
+                                        <button type="button" class="card-expand-btn" data-exec-kpi="renewals"><i class="fas fa-expand-alt"></i> Tümünü Gör</button>
+                                    </div>
+                                    <ul class="intelligence-list" id="upcomingRenewalsList" style="max-height: 265px;">
                                         <li>Yükleniyor...</li>
                                     </ul>
                                 </div>
                             </div>
                         </div>
+
                     </div>
                 </div>
             </div>
 
-            <!-- ESKİ YAPI SİLİNDİ -->
-            <!-- <div class="charts-grid" id="mainChartsGrid"> ... </div> -->
-            <!-- <div class="lists-grid" id="mainListsGrid"> ... </div> -->
-
         </main>
     </div>
 
-<!-- Bootstrap JS ve bağımlılıkları (Sekmeler ve Modallar için Gerekli) -->
+<!-- Bootstrap JS ve bağımlılıkları -->
 <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.5.2/dist/js/bootstrap.bundle.min.js"></script>
-
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 <script type="module">
-        import { waitForAuthUser, ipRecordsService, accrualService, supabase } from './supabase-config.js';
-        import { showNotification } from './utils.js';
+        import { waitForAuthUser, accrualService, supabase } from './supabase-config.js';
         import { loadSharedLayout } from './js/layout-loader.js';
 
         class ExecutiveDashboard {
@@ -287,6 +839,7 @@
                 this.financialTrendChart = null;
                 this.portfolioChart = null;
                 this.isSuperAdmin = false;
+                this.snapshot = null;
             }
 
             async init(user) {
@@ -308,7 +861,6 @@
                 if (this.isSuperAdmin) {
                     document.querySelectorAll('.financial-module').forEach(el => el.style.display = 'block');
                 } else {
-                    // Superadmin olmayan kullanıcılarda Finansal Veriler sekmesini gizle ve İş Verileri sekmesini aktif aç
                     const finTabItem = document.getElementById('financial-tab')?.closest('.nav-item');
                     if (finTabItem) finTabItem.style.display = 'none';
 
@@ -329,6 +881,7 @@
                     }
                 }
 
+                this.bindExecutiveCardModals();
                 await this.loadData();
             }
 
@@ -340,7 +893,7 @@
                 while (true) {
                     const { data, error } = await supabase
                         .from('portfolio_list_view')
-                        .select('id, ip_type, origin, status, portfolio_status, record_owner_type, renewal_date, country_code, transaction_hierarchy, brand_name')
+                        .select('id, ip_type, origin, status, portfolio_status, record_owner_type, renewal_date, country_code, transaction_hierarchy, brand_name, application_number, applicant_names')
                         .range(from, from + pageSize - 1);
 
                     if (error) {
@@ -381,7 +934,7 @@
                             }
                         }
                     } catch (err) {
-                        console.warn('Canli kurlar alinamadi, onceki yedek kurlar kullaniliyor:', err);
+                        console.warn('Canli kurlar alinamadi, yedek kurlar kullaniliyor:', err);
                     } finally {
                         clearTimeout(timeoutId);
                     }
@@ -394,7 +947,7 @@
                 if (results[0].success) records = results[0].data.map(r => ({ ...r, ...(r.details || {}) }));
                 if (this.isSuperAdmin && results[1] && results[1].success) accruals = results[1].data.map(r => ({ ...r, ...(r.details || {}) }));
 
-                setTimeout(() => this.processExecutiveMetrics(records, accruals, rates), 100);
+                setTimeout(() => this.processExecutiveMetrics(records, accruals, rates), 80);
             }
 
             formatMoney(amount, currency = 'TRY') {
@@ -408,8 +961,10 @@
                 let unpaidCount = 0;
                 
                 const currencyRisk = { 'TRY': 0, 'USD': 0, 'EUR': 0, 'GBP': 0, 'CHF': 0 };
-                const debtors = {}; // 🔥 Artık metin (isim) değil, Cari ID'ye göre birikecek
+                const debtors = {};
                 const monthlyTrend = {}; 
+                const unpaidAccrualRows = [];
+                const paidAccrualRows = [];
                 
                 for(let i=5; i>=0; i--) {
                     let d = new Date(); d.setMonth(d.getMonth() - i);
@@ -422,7 +977,6 @@
 
                     const createdAt = acc.created_at || acc.createdAt || new Date().toISOString();
                     const monthKey = createdAt.slice(0, 7);
-
                     const cleanCurrency = (cur) => String(cur || 'TRY').trim().toUpperCase();
 
                     let totalArr = Array.isArray(acc.totalAmount) ? acc.totalAmount : [{ amount: acc.totalAmount || 0, currency: 'TRY' }];
@@ -438,92 +992,85 @@
                         currencyRisk[cCur] = (currencyRisk[cCur] || 0) + amt; 
                     });
 
-                    accPaidTRY = accTotalTRY - accRemTRY;
+                    accPaidTRY = Math.max(0, accTotalTRY - accRemTRY);
                     totalBilledTRY += accTotalTRY;
                     totalPaidTRY += accPaidTRY;
                     totalUnpaidTRY += accRemTRY;
 
-                    if (accRemTRY > 0) {
-                        unpaidCount++;
-                    }
+                    if (accRemTRY > 0) unpaidCount++;
 
-                    // =========================================================
-                    // 🔥 HESAPLAMA MOTORU: YURTDIŞI BORÇ VE NET KASA HESABI
-                    // (Risk Kartının Doğru Çalıştığı Orijinal Mantık)
-                    // =========================================================
                     const isForeign = String(acc.is_foreign_transaction) === 'true' || 
                                       String(acc.isForeignTransaction) === 'true' || 
                                       acc.is_foreign_transaction === true || 
                                       acc.isForeignTransaction === true;
                     
                     const fStatus = String(acc.foreign_status || acc.foreignStatus || 'unpaid').trim().toLowerCase();
-                    
                     let currentAccForeignOwedTRY = 0;
 
                     if (isForeign && fStatus !== 'paid') {
-                        // 1. ADIM: foreign_remaining_amount kontrolü
                         let fRem = acc.foreign_remaining_amount ?? acc.foreignRemainingAmount ?? acc.details?.foreign_remaining_amount ?? acc.details?.foreignRemainingAmount;
                         
                         if (fRem !== undefined && fRem !== null && fRem !== '') {
                             if (Array.isArray(fRem)) {
                                 fRem.forEach(item => { currentAccForeignOwedTRY += parseFloat(item.amount || 0) * (rates[cleanCurrency(item.currency || 'TRY')] || 1); });
                             } else if (typeof fRem === 'object') {
-                                currentAccForeignOwedTRY += parseFloat(fRem.amount || 0) * (rates[cleanCurrency(fRem.currency || 'TRY')] || 1);
+                                currentAccForeignOwedTRY += parseFloat(fRem.amount || 0) * (rates[cleanCurrency(item.currency || 'TRY')] || 1);
                             } else {
                                 const cur = cleanCurrency(acc.official_fee_currency || acc.officialFee?.currency || 'TRY');
                                 currentAccForeignOwedTRY += parseFloat(fRem) * (rates[cur] || 1);
                             }
                         }
 
-                        // 2. ADIM: Bakiye yoksa "Yurtdışı Maliyet" alt kalemlerinden (items) hesapla!
                         if (currentAccForeignOwedTRY === 0 && Array.isArray(acc.accrual_items || acc.items)) {
                             const itemsList = acc.accrual_items || acc.items;
                             itemsList.forEach(item => {
                                 const fType = String(item.fee_type || '').toLowerCase();
                                 const iName = String(item.item_name || '').toLowerCase();
-                                
                                 if (fType.includes('yurtdışı') || fType.includes('yurtdisi') || fType.includes('maliyet') || iName.includes('yurtdışı') || iName.includes('yurtdisi')) {
                                     currentAccForeignOwedTRY += parseFloat(item.total_amount || item.unit_price || 0) * (rates[cleanCurrency(item.currency || 'TRY')] || 1);
                                 }
                             });
                         }
 
-                        // 3. ADIM: Sigorta kuralı
-                        if (currentAccForeignOwedTRY === 0) {
-                            currentAccForeignOwedTRY = accRemTRY; 
-                        }
-
+                        if (currentAccForeignOwedTRY === 0) currentAccForeignOwedTRY = accRemTRY;
                         totalForeignPayableTRY += currentAccForeignOwedTRY;
                     }
 
-                    // Müşterinin toplam kalan borcundan, yurtdışına ödenecek olanı düşüyoruz (Net Tutar).
                     const accNetReceivableTRY = Math.max(0, accRemTRY - currentAccForeignOwedTRY);
-
-                    // =========================================================
-                    // 🔥 CARİ BAZLI BİRİKTİRME (Sadece Gruplama Değişti)
-                    // =========================================================
-                    // TP ID öncelikli olacak şekilde ID'yi bul
                     const clientId = acc.tp_invoice_party_id || acc.tpInvoicePartyId || acc.service_invoice_party_id || acc.serviceInvoicePartyId || 'unknown';
-                    // TP Unvanı öncelikli olacak şekilde ismi bul
                     const clientName = String(acc.tpInvoiceParty?.name || acc.serviceInvoiceParty?.name || acc.paymentParty || 'Bilinmeyen Müşteri').trim();
+
+                    if (accRemTRY > 0) {
+                        unpaidAccrualRows.push({
+                            id: acc.id,
+                            clientName,
+                            description: acc.description || acc.accrualType || '-',
+                            grossTRY: accRemTRY,
+                            netTRY: accNetReceivableTRY,
+                            foreignTRY: currentAccForeignOwedTRY,
+                            createdAt
+                        });
+                    }
+                    if (accPaidTRY > 0) {
+                        paidAccrualRows.push({
+                            id: acc.id,
+                            clientName,
+                            description: acc.description || acc.accrualType || '-',
+                            paidTRY: accPaidTRY,
+                            paymentDate: acc.payment_date || createdAt
+                        });
+                    }
 
                     if (accRemTRY > 0 && clientId !== 'unknown' && clientName !== 'Bilinmeyen Müşteri' && clientName !== 'Kayıtlı' && clientName !== 'WIPO') {
                         if (!debtors[clientId]) {
-                            debtors[clientId] = { 
-                                name: clientName, 
-                                gross: 0, 
-                                net: 0 
-                            };
+                            debtors[clientId] = { name: clientName, gross: 0, net: 0, count: 0 };
                         }
-                        
-                        // Daha uzun/düzgün unvan gelirse objeyi güncelle
                         if (clientName.length > debtors[clientId].name.length) {
                             debtors[clientId].name = clientName;
                         }
-
-                        // Torbalara parayı ekle
                         debtors[clientId].gross += accRemTRY;
                         debtors[clientId].net += accNetReceivableTRY;
+                        debtors[clientId].count += 1;
                     }
 
                     let offAmt = parseFloat(acc.official_fee_amount || acc.officialFee?.amount || 0);
@@ -542,8 +1089,6 @@
 
                 const evrekaNetReceivableTRY = Math.max(0, totalUnpaidTRY - totalForeignPayableTRY);
 
-                // PORTFÖY SAYFASI İLE BİREBİR UYUMLU AKTİF PORTFÖY FİLTRESİ
-                // (Üçüncü taraf, bülten kaydı, pasif kayıtlar ve WIPO/ARIPO child alt kayıtlar hariç)
                 const inactiveStatuses = new Set(['inactive', 'pasif', 'third_party', 'published_in_bulletin']);
                 const deadLegalStatuses = new Set(['dead', 'rejected', 'refused', 'expired', 'invalidated', 'invalid_not_renewed', 'invalid_void', 'not_renewed']);
 
@@ -561,8 +1106,9 @@
 
                     return true;
                 });
-
+                
                 const typeCount = { trademark: 0, patent: 0, design: 0 };
+                const originBreakdown = {};
                 let foreignCount = 0;
                 const upcomingRenewals = [];
 
@@ -575,8 +1121,10 @@
                 selfRecords.forEach(r => {
                     const type = String(r.ip_type || r.type || '').trim().toLowerCase();
                     if (typeCount[type] !== undefined) typeCount[type]++;
+                    
+                    const originUpper = String(r.origin || 'TÜRKPATENT').trim().toUpperCase();
+                    originBreakdown[originUpper] = (originBreakdown[originUpper] || 0) + 1;
 
-                    const originUpper = String(r.origin || '').trim().toUpperCase();
                     const countryUpper = String(r.country_code || r.country || '').trim().toUpperCase();
                     const isDomestic = ['TÜRKPATENT', 'TURKPATENT', 'TR', 'TURKEY'].includes(originUpper) ||
                                        (!originUpper && countryUpper === 'TR');
@@ -592,7 +1140,11 @@
                         rDate.setHours(0, 0, 0, 0);
                         if (!isNaN(rDate.getTime()) && rDate >= today && rDate <= next90Days) {
                             upcomingRenewals.push({
-                                title: r.brand_name || r.title || r.name || r.id,
+                                id: r.id,
+                                title: r.brand_name || r.application_number || r.id,
+                                appNo: r.application_number || '',
+                                applicant: r.applicant_names || '-',
+                                origin: originUpper,
                                 type,
                                 date: rDate,
                                 daysLeft: Math.round((rDate - today) / (1000 * 60 * 60 * 24))
@@ -600,6 +1152,23 @@
                         }
                     }
                 });
+
+                upcomingRenewals.sort((a,b) => a.date - b.date);
+
+                // Kart detay modalları için anlık veriyi sakla
+                this.snapshot = {
+                    totalBilledTRY, totalPaidTRY, totalUnpaidTRY,
+                    totalOfficialFeeTRY, totalServiceFeeTRY, totalForeignPayableTRY,
+                    evrekaNetReceivableTRY, unpaidCount, currencyRisk,
+                    allDebtors: Object.values(debtors).sort((a, b) => b.net - a.net),
+                    unpaidAccrualRows: unpaidAccrualRows.sort((a, b) => b.netTRY - a.netTRY),
+                    paidAccrualRows: paidAccrualRows.sort((a, b) => b.paidTRY - a.paidTRY),
+                    selfRecordsCount: selfRecords.length,
+                    foreignCount,
+                    typeCount,
+                    originBreakdown,
+                    upcomingRenewals
+                };
                 
                 if (this.isSuperAdmin) {
                     const collectionRate = totalBilledTRY > 0 ? (totalPaidTRY / totalBilledTRY) * 100 : 0;
@@ -620,21 +1189,16 @@
                         document.getElementById('kpiGrossReceivable').textContent = this.formatMoney(totalUnpaidTRY);
                     }
 
-                    // 🔥 MÜŞTERİ LİSTESİ DOLDURMA (Cari ID üzerinden birleşen veriler Net tutara göre sıralanır)
-                    const topDebtors = Object.values(debtors)
-                        .sort((a, b) => b.net - a.net)
-                        .slice(0, 5);
+                    const topDebtors = this.snapshot.allDebtors.slice(0, 5);
 
                     document.getElementById('topDebtorsList').innerHTML = topDebtors.length > 0 ? topDebtors.map(d => `
                         <li>
-                            <div class="item-main">${d.name}</div>
+                            <div class="item-main">${d.name} <span class="text-muted small">(${d.count} tahakkuk)</span></div>
                             <div class="d-flex align-items-center" style="gap: 8px;">
-                                <!-- Brüt Alacak Rozeti -->
-                                <span class="item-value" style="background: #f8f9fa; color: #495057; border: 1px solid #dee2e6;" title="Toplam Müşteri Borcu (Brüt)">
+                                <span class="item-value" style="background: #f8f9fa; color: #495057; border: 1px solid #dee2e6;">
                                     Brüt: ${this.formatMoney(d.gross)}
                                 </span>
-                                <!-- Net Kasa Alacağı Rozeti -->
-                                <span class="item-value-green" title="Evreka Net Kasa Alacağı">
+                                <span class="item-value-green">
                                     Net: ${this.formatMoney(d.net)}
                                 </span>
                             </div>
@@ -651,11 +1215,156 @@
                 const foreignRatio = selfRecords.length > 0 ? (foreignCount / selfRecords.length) * 100 : 0;
                 document.getElementById('kpiForeignRatio').textContent = `%${foreignRatio.toFixed(1)} Yurtdışı`;
 
-                upcomingRenewals.sort((a,b) => a.date - b.date);
-                document.getElementById('upcomingRenewalsList').innerHTML = upcomingRenewals.length > 0 ? upcomingRenewals.slice(0,6).map(r => `<li><div><div class="item-main">${r.title || 'İsimsiz'}</div><div class="item-sub">${r.date.toLocaleDateString('tr-TR')}</div></div><div class="item-value-green">${r.daysLeft} Gün Kaldı</div></li>`).join('') : '<li>Yakın zamanda yenileme işlemi bulunmuyor.</li>';
+                document.getElementById('upcomingRenewalsList').innerHTML = upcomingRenewals.length > 0
+                    ? upcomingRenewals.slice(0, 10).map(r => `
+                        <li>
+                            <div>
+                                <div class="item-main">${r.title || 'İsimsiz'}${r.appNo && r.appNo !== r.title ? ` <span class="text-muted small">(${r.appNo})</span>` : ''}</div>
+                                <div class="item-sub">Yenileme: ${r.date.toLocaleDateString('tr-TR')} • ${r.applicant}</div>
+                            </div>
+                            <div class="${r.daysLeft <= 15 ? 'item-value' : 'item-value-green'}">${r.daysLeft === 0 ? 'Bugün' : r.daysLeft + ' Gün Kaldı'}</div>
+                        </li>`).join('')
+                    : '<li>Önümüzdeki 90 gün içinde yenileme işlemi bulunmuyor.</li>';
 
                 this.renderPortfolioChart(typeCount);
             }
+
+            bindExecutiveCardModals() {
+                document.querySelectorAll('[data-exec-kpi]').forEach(el => {
+                    el.addEventListener('click', () => {
+                        const key = el.getAttribute('data-exec-kpi');
+                        this.openExecutiveDetailModal(key);
+                    });
+                });
+            }
+
+            openExecutiveDetailModal(key) {
+                if (!this.snapshot) return;
+                const s = this.snapshot;
+                const titleEl = document.getElementById('analyticsExpandModalTitle');
+                const bodyEl = document.getElementById('analyticsExpandModalBody');
+                if (!titleEl || !bodyEl) return;
+
+                if (key === 'receivables') {
+                    titleEl.innerHTML = '<i class="fas fa-exclamation-circle mr-2"></i>Bekleyen Toplam Alacaklar ve Tüm Borçlu Cariler';
+                    const rows = s.allDebtors.map((d, idx) => `
+                        <tr>
+                            <td>${idx + 1}</td>
+                            <td class="font-weight-bold">${d.name}</td>
+                            <td class="text-center">${d.count}</td>
+                            <td class="text-right">${this.formatMoney(d.gross)}</td>
+                            <td class="text-right text-danger">${this.formatMoney(Math.max(0, d.gross - d.net))}</td>
+                            <td class="text-right font-weight-bold text-success">${this.formatMoney(d.net)}</td>
+                        </tr>
+                    `).join('');
+
+                    bodyEl.innerHTML = `
+                        <div class="row mb-4">
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">BRÜT ALACAK</div><div class="h4 font-weight-bold mb-0">${this.formatMoney(s.totalUnpaidTRY)}</div></div></div>
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">EVREKA NET KASA</div><div class="h4 font-weight-bold text-success mb-0">${this.formatMoney(s.evrekaNetReceivableTRY)}</div></div></div>
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">YURTDIŞI ÖDENECEK</div><div class="h4 font-weight-bold text-danger mb-0">${this.formatMoney(s.totalForeignPayableTRY)}</div></div></div>
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">BEKLEYEN TAHAKKUK</div><div class="h4 font-weight-bold text-primary mb-0">${s.unpaidCount} Adet</div></div></div>
+                        </div>
+                        <h6 class="font-weight-bold text-primary mb-2">Cari Bazlı Tüm Açık Alacaklar (${s.allDebtors.length} Müvekkil)</h6>
+                        <div class="table-responsive bg-white rounded shadow-sm border">
+                            <table class="table table-sm table-hover analytics-table mb-0">
+                                <thead>
+                                    <tr><th>#</th><th>Müvekkil / Cari</th><th class="text-center">Açık Tahakkuk</th><th class="text-right">Brüt Tutar</th><th class="text-right">Yurtdışı Maliyet</th><th class="text-right">Evreka Net Alacak</th></tr>
+                                </thead>
+                                <tbody>${rows || '<tr><td colspan="6" class="text-center py-3 text-muted">Açık alacak bulunmuyor.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    `;
+                } else if (key === 'collection') {
+                    const rate = s.totalBilledTRY > 0 ? ((s.totalPaidTRY / s.totalBilledTRY) * 100).toFixed(1) : '0.0';
+                    titleEl.innerHTML = '<i class="fas fa-hand-holding-usd mr-2"></i>Tahsilat Performansı Detayı';
+                    const paidRows = s.paidAccrualRows.slice(0, 100).map(r => `
+                        <tr>
+                            <td>#${r.id}</td>
+                            <td class="font-weight-bold">${r.clientName}</td>
+                            <td>${r.description}</td>
+                            <td class="text-center">${r.paymentDate ? new Date(r.paymentDate).toLocaleDateString('tr-TR') : '-'}</td>
+                            <td class="text-right font-weight-bold text-success">${this.formatMoney(r.paidTRY)}</td>
+                        </tr>
+                    `).join('');
+                    bodyEl.innerHTML = `
+                        <div class="row mb-4">
+                            <div class="col-md-4 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">TOPLAM FATURALANAN</div><div class="h4 font-weight-bold mb-0">${this.formatMoney(s.totalBilledTRY)}</div></div></div>
+                            <div class="col-md-4 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">TAHSİL EDİLEN</div><div class="h4 font-weight-bold text-success mb-0">${this.formatMoney(s.totalPaidTRY)}</div></div></div>
+                            <div class="col-md-4 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">TAHSİLAT ORANI</div><div class="h4 font-weight-bold text-primary mb-0">%${rate}</div></div></div>
+                        </div>
+                        <h6 class="font-weight-bold text-primary mb-2">En Yüksek Tahsil Edilen Kalemler (İlk 100)</h6>
+                        <div class="table-responsive bg-white rounded shadow-sm border">
+                            <table class="table table-sm table-hover analytics-table mb-0">
+                                <thead><tr><th>ID</th><th>Müvekkil</th><th>Açıklama</th><th class="text-center">Tarih</th><th class="text-right">Tahsil Edilen (TL)</th></tr></thead>
+                                <tbody>${paidRows || '<tr><td colspan="5" class="text-center py-3 text-muted">Kayıt yok.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    `;
+                } else if (key === 'profitability') {
+                    const totalBase = s.totalOfficialFeeTRY + s.totalServiceFeeTRY;
+                    const margin = totalBase > 0 ? ((s.totalServiceFeeTRY / totalBase) * 100).toFixed(1) : '0.0';
+                    titleEl.innerHTML = '<i class="fas fa-percentage mr-2"></i>Hizmet Karlılık ve Ciro Kırılımı';
+                    bodyEl.innerHTML = `
+                        <div class="row">
+                            <div class="col-md-4 mb-3"><div class="card border-0 shadow-sm p-4 text-center"><div class="small text-muted font-weight-bold">TOPLAM HİZMET BEDELİ</div><div class="h3 font-weight-bold text-success mb-0">${this.formatMoney(s.totalServiceFeeTRY)}</div></div></div>
+                            <div class="col-md-4 mb-3"><div class="card border-0 shadow-sm p-4 text-center"><div class="small text-muted font-weight-bold">TOPLAM RESMİ HARÇ / MALİYET</div><div class="h3 font-weight-bold text-secondary mb-0">${this.formatMoney(s.totalOfficialFeeTRY)}</div></div></div>
+                            <div class="col-md-4 mb-3"><div class="card border-0 shadow-sm p-4 text-center"><div class="small text-muted font-weight-bold">HİZMET KARLILIK ORANI</div><div class="h3 font-weight-bold text-primary mb-0">%${margin}</div></div></div>
+                        </div>
+                    `;
+                } else if (key === 'portfolio' || key === 'renewals') {
+                    titleEl.innerHTML = '<i class="fas fa-folder-open mr-2"></i>Aktif Portföy Dağılımı & Yaklaşan Yenilemeler (90 Gün)';
+                    const originRows = Object.entries(s.originBreakdown).sort((a,b) => b[1] - a[1]).map(([orig, cnt]) => `
+                        <tr>
+                            <td class="font-weight-bold">${orig}</td>
+                            <td class="text-center font-weight-bold">${cnt}</td>
+                            <td class="text-center">%${((cnt / (s.selfRecordsCount || 1)) * 100).toFixed(1)}</td>
+                        </tr>
+                    `).join('');
+                    const renRows = s.upcomingRenewals.map(r => `
+                        <tr>
+                            <td class="font-weight-bold"><a href="portfolio-detail.html?id=${encodeURIComponent(r.id)}" target="_blank">${r.title || 'İsimsiz'}</a></td>
+                            <td>${r.appNo || '-'}</td>
+                            <td>${r.applicant}</td>
+                            <td class="text-center">${r.origin}</td>
+                            <td class="text-center">${r.date.toLocaleDateString('tr-TR')}</td>
+                            <td class="text-center"><span class="badge ${r.daysLeft <= 15 ? 'badge-danger' : 'badge-success'}">${r.daysLeft === 0 ? 'Bugün' : r.daysLeft + ' gün'}</span></td>
+                        </tr>
+                    `).join('');
+
+                    bodyEl.innerHTML = `
+                        <div class="row mb-4">
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">TOPLAM AKTİF PORTFÖY</div><div class="h4 font-weight-bold mb-0">${s.selfRecordsCount}</div></div></div>
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">MARKA</div><div class="h4 font-weight-bold text-info mb-0">${s.typeCount.trademark || 0}</div></div></div>
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">PATENT / TASARIM</div><div class="h4 font-weight-bold text-warning mb-0">${(s.typeCount.patent || 0)} / ${(s.typeCount.design || 0)}</div></div></div>
+                            <div class="col-md-3 col-6 mb-2"><div class="card border-0 shadow-sm p-3 text-center"><div class="small text-muted font-weight-bold">90 GÜNDE YENİLENECEK</div><div class="h4 font-weight-bold text-danger mb-0">${s.upcomingRenewals.length}</div></div></div>
+                        </div>
+                        <div class="row">
+                            <div class="col-lg-4 mb-3">
+                                <h6 class="font-weight-bold text-primary mb-2">Menşe Bazlı Dağılım</h6>
+                                <div class="table-responsive bg-white rounded shadow-sm border">
+                                    <table class="table table-sm analytics-table mb-0">
+                                        <thead><tr><th>Menşe</th><th class="text-center">Kayıt</th><th class="text-center">Pay</th></tr></thead>
+                                        <tbody>${originRows}</tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="col-lg-8 mb-3">
+                                <h6 class="font-weight-bold text-primary mb-2">Önümüzdeki 90 Gün Yaklaşan Tüm Yenilemeler (${s.upcomingRenewals.length})</h6>
+                                <div class="table-responsive bg-white rounded shadow-sm border">
+                                    <table class="table table-sm table-hover analytics-table mb-0">
+                                        <thead><tr><th>Marka / Başlık</th><th>Başvuru No</th><th>Sahip</th><th class="text-center">Menşe</th><th class="text-center">Tarih</th><th class="text-center">Kalan</th></tr></thead>
+                                        <tbody>${renRows || '<tr><td colspan="6" class="text-center py-3 text-muted">Yaklaşan yenileme bulunmuyor.</td></tr>'}</tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                if (window.jQuery) window.jQuery('#analyticsExpandModal').modal('show');
+            }
+
             renderTrendChart(monthlyTrend) {
                 const ctx = document.getElementById('financialTrendChart').getContext('2d');
                 const labels = Object.keys(monthlyTrend).sort();
@@ -684,7 +1393,7 @@
                 this.portfolioChart = new Chart(ctx, {
                     type: 'doughnut',
                     data: {
-                        labels: ['Marka', 'Patent', 'Tasarım'],
+                        labels: [`Marka (${typeCount.trademark || 0})`, `Patent (${typeCount.patent || 0})`, `Tasarım (${typeCount.design || 0})`],
                         datasets: [{
                             data: [typeCount.trademark || 0, typeCount.patent || 0, typeCount.design || 0],
                             backgroundColor: ['#4ecdc4', '#ff6b6b', '#feca57'],
@@ -692,7 +1401,7 @@
                             hoverOffset: 10
                         }]
                     },
-                    options: { responsive: true, maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom' } } }
+                    options: { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { position: 'bottom' } } }
                 });
             }
         }
@@ -709,26 +1418,44 @@
         });
 </script>
 
-<!-- Yeni Operasyonel Dashboard Script'i -->
+<!-- Yeni Operasyonel & Personel Analitiği Script'i -->
 <script type="module" src="./js/dashboard/executive-dashboard.js"></script>
-<!-- Kullanıcı Detay Modalı -->
-<div class="modal fade" id="userDetailModal" tabindex="-1" role="dialog" aria-labelledby="modalUserName" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 15px; overflow: hidden;">
+
+<!-- 1. Personel Detay & Performans Modalı (Tam Kaydırılabilir) -->
+<div class="modal fade dashboard-bs-modal" id="userDetailModal" tabindex="-1" role="dialog" aria-labelledby="modalUserName" aria-hidden="true">
+    <div class="modal-dialog modal-xxl" role="document">
+        <div class="modal-content shadow-lg">
             <div class="modal-header text-white" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);">
-                <h5 class="modal-title font-weight-bold" id="modalUserName">Kullanıcı Adı</h5>
+                <h5 class="modal-title font-weight-bold" id="modalUserName">Personel Performans Detayı</h5>
                 <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <div class="modal-body" id="modalBodyContent" style="padding: 30px; background-color: #f8f9fa;">
-                <!-- İçerik JS tarafından dinamik doldurulacak -->
-            </div>
-            <div class="modal-footer border-0" style="background-color: #f8f9fa;">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal" style="border-radius: 8px;">Kapat</button>
+            <div class="modal-body" id="modalBodyContent"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary font-weight-bold" data-dismiss="modal" style="border-radius: 8px;">Kapat</button>
             </div>
         </div>
     </div>
 </div>
+
+<!-- 2. Genişletilmiş Kart / Grafik / Müvekkil Kapsamı Matris Detay Modalı (Tam Kaydırılabilir) -->
+<div class="modal fade dashboard-bs-modal" id="analyticsExpandModal" tabindex="-1" role="dialog" aria-labelledby="analyticsExpandModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xxl" role="document">
+        <div class="modal-content shadow-lg">
+            <div class="modal-header text-white" style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);">
+                <h5 class="modal-title font-weight-bold" id="analyticsExpandModalTitle">Detaylı Analiz Görünümü</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="analyticsExpandModalBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary font-weight-bold" data-dismiss="modal" style="border-radius: 8px;">Kapat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 </body>
 </html>

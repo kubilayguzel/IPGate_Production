@@ -308,17 +308,57 @@
                 if (this.isSuperAdmin) {
                     document.querySelectorAll('.financial-module').forEach(el => el.style.display = 'block');
                 } else {
-                    // Finansal modüller gizli kalacak
+                    // Superadmin olmayan kullanıcılarda Finansal Veriler sekmesini gizle ve İş Verileri sekmesini aktif aç
+                    const finTabItem = document.getElementById('financial-tab')?.closest('.nav-item');
+                    if (finTabItem) finTabItem.style.display = 'none';
+
+                    document.getElementById('financial-tab')?.classList.remove('active');
+                    document.getElementById('financial-data')?.classList.remove('show', 'active');
+
+                    const bizTab = document.getElementById('business-tab');
+                    const bizPane = document.getElementById('business-data');
+                    if (bizTab) {
+                        bizTab.classList.add('active');
+                        bizTab.setAttribute('aria-selected', 'true');
+                    }
+                    if (bizPane) {
+                        bizPane.classList.add('show', 'active');
+                    }
+                    if (typeof window.triggerBusinessTabLoad === 'function') {
+                        window.triggerBusinessTabLoad();
+                    }
                 }
 
                 await this.loadData();
             }
 
+            async fetchAllPortfolioRecordsForDashboard() {
+                const allRows = [];
+                const pageSize = 1000;
+                let from = 0;
+
+                while (true) {
+                    const { data, error } = await supabase
+                        .from('portfolio_list_view')
+                        .select('id, ip_type, origin, status, portfolio_status, record_owner_type, renewal_date, country_code, transaction_hierarchy, brand_name')
+                        .range(from, from + pageSize - 1);
+
+                    if (error) {
+                        console.error('Portföy özet verisi çekilemedi:', error);
+                        return { success: false, data: [] };
+                    }
+                    if (!data || data.length === 0) break;
+
+                    allRows.push(...data);
+                    if (data.length < pageSize) break;
+                    from += pageSize;
+                }
+
+                return { success: true, data: allRows };
+            }
+
             async loadData() {
-                // Finansal verilerin yuklenmesi harici doviz kuru API'sinin
-                // yanitini bekleyerek gecikmesin: veritabani sorgulari ayni
-                // anda baslar. Kur API'si en fazla 3 saniye beklenir.
-                const promises = [ipRecordsService.getRecords()];
+                const promises = [this.fetchAllPortfolioRecordsForDashboard()];
                 if (this.isSuperAdmin) promises.push(accrualService.getAccruals());
                 const recordsPromise = Promise.all(promises);
 
@@ -502,33 +542,60 @@
 
                 const evrekaNetReceivableTRY = Math.max(0, totalUnpaidTRY - totalForeignPayableTRY);
 
-                // SADECE 'SELF' OLAN AKTİF PORTFÖYÜ SAYMA MOTORU
+                // PORTFÖY SAYFASI İLE BİREBİR UYUMLU AKTİF PORTFÖY FİLTRESİ
+                // (Üçüncü taraf, bülten kaydı, pasif kayıtlar ve WIPO/ARIPO child alt kayıtlar hariç)
+                const inactiveStatuses = new Set(['inactive', 'pasif', 'third_party', 'published_in_bulletin']);
+                const deadLegalStatuses = new Set(['dead', 'rejected', 'refused', 'expired', 'invalidated', 'invalid_not_renewed', 'invalid_void', 'not_renewed']);
+
                 const selfRecords = records.filter(r => {
                     const ownerType = String(r.record_owner_type || r.recordOwnerType || 'self').trim().toLowerCase();
-                    return ownerType === 'self';
+                    if (ownerType !== 'self') return false;
+
+                    const portStatus = String(r.portfolio_status || r.portfoyStatus || 'active').trim().toLowerCase();
+                    const recStatus = String(r.status || '').trim().toLowerCase();
+                    if (inactiveStatuses.has(portStatus) || inactiveStatuses.has(recStatus)) return false;
+
+                    const originUpper = String(r.origin || '').trim().toUpperCase();
+                    const hierarchy = String(r.transaction_hierarchy || r.transactionHierarchy || 'parent').trim().toLowerCase();
+                    if ((originUpper === 'WIPO' || originUpper === 'ARIPO') && hierarchy === 'child') return false;
+
+                    return true;
                 });
-                
-                const typeCount = { 'trademark': 0, 'patent': 0, 'design': 0 };
+
+                const typeCount = { trademark: 0, patent: 0, design: 0 };
                 let foreignCount = 0;
                 const upcomingRenewals = [];
+
                 const today = new Date();
-                const next90Days = new Date(); next90Days.setDate(today.getDate() + 90);
+                today.setHours(0, 0, 0, 0);
+                const next90Days = new Date(today);
+                next90Days.setDate(today.getDate() + 90);
+                next90Days.setHours(23, 59, 59, 999);
 
                 selfRecords.forEach(r => {
-                    const type = String(r.ip_type || r.type || '').toLowerCase();
-                    if(typeCount[type] !== undefined) typeCount[type]++;
-                    
-                    const origin = r.origin || r.countryCode;
-                    if(origin === 'WIPO' || origin === 'ARIPO' || origin === 'FOREIGN_NATIONAL' || (origin && origin !== 'TR' && origin !== 'TÜRKPATENT')) foreignCount++;
+                    const type = String(r.ip_type || r.type || '').trim().toLowerCase();
+                    if (typeCount[type] !== undefined) typeCount[type]++;
 
-                    if(r.renewalDate && r.status !== 'dead' && r.status !== 'rejected') {
-                        const rDate = new Date(r.renewalDate);
-                        if(rDate >= today && rDate <= next90Days) {
+                    const originUpper = String(r.origin || '').trim().toUpperCase();
+                    const countryUpper = String(r.country_code || r.country || '').trim().toUpperCase();
+                    const isDomestic = ['TÜRKPATENT', 'TURKPATENT', 'TR', 'TURKEY'].includes(originUpper) ||
+                                       (!originUpper && countryUpper === 'TR');
+                    if (!isDomestic && (originUpper || countryUpper)) {
+                        foreignCount++;
+                    }
+
+                    const rawRenewalDate = r.renewal_date || r.renewalDate;
+                    const recStatus = String(r.status || '').trim().toLowerCase();
+
+                    if (rawRenewalDate && !deadLegalStatuses.has(recStatus)) {
+                        const rDate = new Date(rawRenewalDate);
+                        rDate.setHours(0, 0, 0, 0);
+                        if (!isNaN(rDate.getTime()) && rDate >= today && rDate <= next90Days) {
                             upcomingRenewals.push({
-                                title: r.brand_name || r.title || r.name,
-                                type: type,
+                                title: r.brand_name || r.title || r.name || r.id,
+                                type,
                                 date: rDate,
-                                daysLeft: Math.ceil((rDate - today) / (1000 * 60 * 60 * 24))
+                                daysLeft: Math.round((rDate - today) / (1000 * 60 * 60 * 24))
                             });
                         }
                     }
@@ -643,7 +710,7 @@
 </script>
 
 <!-- Yeni Operasyonel Dashboard Script'i -->
-<script type="module" src="/js/dashboard/executive-dashboard.js"></script>
+<script type="module" src="./js/dashboard/executive-dashboard.js"></script>
 <!-- Kullanıcı Detay Modalı -->
 <div class="modal fade" id="userDetailModal" tabindex="-1" role="dialog" aria-labelledby="modalUserName" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered" role="document">

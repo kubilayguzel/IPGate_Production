@@ -195,6 +195,19 @@ serve(async (req: Request) => {
         }
       }
       console.log(`[LITIGATION_MAIL] task=${taskId}, tip=${taskType}, izinli_pdf=${rawAttachments.length}, temizlenen_ek=${staleIds.length}`);
+    } else if (notification.source === 'auto_instruction_response') {
+      // "Talimatınız Alındı" / "Dosya Kapatıldı" standart bildirimlerinde yalnızca
+      // mail_attachments tablosuna açıkça yazılmış ek varsa dikkate alınır;
+      // arayüz fallback'inden gelebilecek görev belgeleri eklenmez.
+      const { data: dbAttachments, error: dbError } = await supabaseClient
+        .from('mail_attachments')
+        .select('file_name, url')
+        .eq('notification_id', notificationId);
+      if (dbError) throw new Error('Bildirim ekleri okunamadi: ' + dbError.message);
+      rawAttachments = (dbAttachments || []).map((doc: any) => ({
+        name: doc.file_name,
+        url: doc.url
+      }));
     } else {
       // Dava olmayan tum bildirimlerin eski davranisi aynen korunur.
       const { data: dbAttachments, error: dbError } = await supabaseClient

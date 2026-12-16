@@ -1893,6 +1893,378 @@ const handleNoteCellClick = (cell) => {
 // RAPOR OLUŞTURMA VE GÖREV TETİKLEME (SUPABASE YAMASI BURADA)
 // ============================================================================
 
+
+// ============================================================================
+// TARAYICI TABANLI (CLIENT-SIDE) WORD RAPOR ÜRETİCİ (Büyük Portföyler / WORKER_RESOURCE_LIMIT Yedeği)
+// ============================================================================
+// Supabase Edge Function 150 MB RAM / CPU sınırı (WORKER_RESOURCE_LIMIT) nedeniyle
+// 10+ benzer markası olan büyük müvekkillerde (örn. 66 markalı Sabancı Holding) sunucu bellek sınırına takılır.
+// Bu fonksiyon birebir aynı tablo/renk/font tasarımını doğrudan tarayıcıda üretir; sunucu RAM sınırına asla takılmaz.
+let _docxModulePromise = null;
+const _loadBrowserDocxModule = async () => {
+    if (!_docxModulePromise) {
+        _docxModulePromise = import('https://esm.sh/docx@8.5.0');
+    }
+    return await _docxModulePromise;
+};
+
+const _validateBrowserDocxImage = (buf) => {
+    if (!buf || buf.byteLength < 24) return null;
+    const bytes = new Uint8Array(buf);
+    // PNG
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+        return { data: bytes, type: 'png' };
+    }
+    // JPEG (SOF marker kontrolü)
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
+        for (let i = 2; i < bytes.length - 9; i++) {
+            if (bytes[i] === 0xFF) {
+                const m = bytes[i + 1];
+                if ((m >= 0xC0 && m <= 0xC3) || (m >= 0xC5 && m <= 0xC7) || (m >= 0xC9 && m <= 0xCB) || (m >= 0xCD && m <= 0xCF)) {
+                    return { data: bytes, type: 'jpg' };
+                }
+            }
+        }
+        return null;
+    }
+    // GIF
+    if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+        return { data: bytes, type: 'gif' };
+    }
+    // BMP
+    if (bytes[0] === 0x42 && bytes[1] === 0x4D && bytes.byteLength > 54) {
+        return { data: bytes, type: 'bmp' };
+    }
+    return null;
+};
+
+const _convertImageBlobToPngBytes = async (blob) => {
+    try {
+        if (typeof createImageBitmap !== 'function') return null;
+        const bmp = await createImageBitmap(blob);
+        const maxSide = 360;
+        const scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+        const w = Math.max(1, Math.round((bmp.width || 160) * scale));
+        const h = Math.max(1, Math.round((bmp.height || 160) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(bmp, 0, 0, w, h);
+        if (typeof bmp.close === 'function') bmp.close();
+        const pngBlob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        if (!pngBlob) return null;
+        const arr = await pngBlob.arrayBuffer();
+        return _validateBrowserDocxImage(arr);
+    } catch (_) {
+        return null;
+    }
+};
+
+const _fetchValidatedBrowserImage = async (imageUrl, cache) => {
+    const key = String(imageUrl || '').trim();
+    if (!key) return null;
+    if (cache.has(key)) return await cache.get(key);
+
+    const job = (async () => {
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 5000);
+            let resp;
+            try {
+                resp = await fetch(key, { signal: controller.signal, mode: 'cors' });
+            } finally {
+                clearTimeout(timer);
+            }
+            if (!resp || !resp.ok) return null;
+            const blob = await resp.blob();
+            const arr = await blob.arrayBuffer();
+            const direct = _validateBrowserDocxImage(arr);
+            // Görsel çok büyükse (>800KB) veya WEBP formatındaysa tarayıcı Canvas'ı ile hafif PNG'ye dönüştür
+            if (!direct || arr.byteLength > 800_000) {
+                const converted = await _convertImageBlobToPngBytes(blob);
+                if (converted) return converted;
+            }
+            return direct;
+        } catch (_) {
+            return null;
+        }
+    })();
+
+    cache.set(key, job);
+    return await job;
+};
+
+const generateSimilarityReportInBrowser = async (reportData, ownerName, bulletinNo) => {
+    const docx = await _loadBrowserDocxModule();
+    const {
+        Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+        WidthType, AlignmentType, PageBreak, ImageRun, BorderStyle
+    } = docx;
+
+    const FONT_FAMILY = "Montserrat";
+    const GLOBAL_FONT_SIZE = 18;
+    const COLORS = {
+        CLIENT_HEADER: "1E40AF",
+        SIMILAR_HEADER: "64748B",
+        TEXT_DARK: "1E293B",
+        NICE_BG: "F1F5F9",
+        BORDER_LIGHT: "E2E8F0",
+        DEADLINE_BG: "DBEAFE",
+        DEADLINE_TEXT: "1E40AF",
+        EXPERT_BG: "F8FAFC",
+        EXPERT_BORDER: "1E40AF"
+    };
+
+    const imageCache = new Map();
+    const safeStr = (v) => {
+        const s = String(v ?? "").trim();
+        return s || "-";
+    };
+    const formatNiceClasses = (classes) => {
+        if (!classes || classes.length === 0) return "-";
+        const arr = Array.isArray(classes) ? classes : String(classes).split(/[,\s]+/).filter(Boolean);
+        return arr.length ? arr.map((c) => `[${c}]`).join(" ") : "-";
+    };
+
+    const buildPageElements = async (item) => {
+        const monitoredMark = item.monitoredMark || {};
+        const similarMark = item.similarMark || {};
+        const docObjectionDeadline = safeStr(similarMark.calculatedDeadline);
+
+        const [monitoredImg, similarImg] = await Promise.all([
+            _fetchValidatedBrowserImage(monitoredMark.imagePath || monitoredMark.brandImageUrl || "", imageCache),
+            _fetchValidatedBrowserImage(similarMark.imagePath || similarMark.brandImageUrl || "", imageCache)
+        ]);
+
+        const createVisualCell = (img) => {
+            const content = [];
+            if (img) {
+                try {
+                    content.push(new Paragraph({
+                        children: [new ImageRun({ data: img.data, type: img.type, transformation: { width: 160, height: 160 } })],
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 150, after: 150 }
+                    }));
+                } catch (_) {
+                    content.push(new Paragraph({
+                        children: [new TextRun({ text: "(Görsel Yok)", size: GLOBAL_FONT_SIZE, color: "94A3B8", italics: true, font: FONT_FAMILY })],
+                        alignment: AlignmentType.CENTER,
+                        spacing: { before: 200, after: 200 }
+                    }));
+                }
+            } else {
+                content.push(new Paragraph({
+                    children: [new TextRun({ text: "(Görsel Yok)", size: GLOBAL_FONT_SIZE, color: "94A3B8", italics: true, font: FONT_FAMILY })],
+                    alignment: AlignmentType.CENTER,
+                    spacing: { before: 200, after: 200 }
+                }));
+            }
+            return new TableCell({
+                children: content,
+                verticalAlign: "center",
+                shading: { fill: "FFFFFF" },
+                borders: { bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.BORDER_LIGHT } }
+            });
+        };
+
+        const createInfoRow = (label, val1, val2, bgColor = "FFFFFF") => new TableRow({
+            children: [
+                new TableCell({
+                    children: [
+                        new Paragraph({ children: [new TextRun({ text: label, bold: true, size: GLOBAL_FONT_SIZE, color: COLORS.SIMILAR_HEADER, font: FONT_FAMILY })], spacing: { before: 80, after: 40 } }),
+                        new Paragraph({ children: [new TextRun({ text: safeStr(val1), size: GLOBAL_FONT_SIZE, color: COLORS.TEXT_DARK, font: FONT_FAMILY })], spacing: { after: 80 } })
+                    ],
+                    shading: { fill: bgColor },
+                    margins: { left: 120 },
+                    verticalAlign: "center",
+                    borders: { right: { style: BorderStyle.SINGLE, size: 2, color: COLORS.BORDER_LIGHT } }
+                }),
+                new TableCell({
+                    children: [
+                        new Paragraph({ children: [new TextRun({ text: label, bold: true, size: GLOBAL_FONT_SIZE, color: COLORS.SIMILAR_HEADER, font: FONT_FAMILY })], spacing: { before: 80, after: 40 } }),
+                        new Paragraph({ children: [new TextRun({ text: safeStr(val2), size: GLOBAL_FONT_SIZE, color: COLORS.TEXT_DARK, font: FONT_FAMILY })], spacing: { after: 80 } })
+                    ],
+                    shading: { fill: bgColor },
+                    margins: { left: 120 },
+                    verticalAlign: "center"
+                })
+            ]
+        });
+
+        const tableRows = [
+            new TableRow({
+                height: { value: 400, rule: "atLeast" },
+                children: [
+                    new TableCell({
+                        width: { size: 50, type: WidthType.PERCENTAGE },
+                        children: [
+                            new Paragraph({ children: [new TextRun({ text: "MÜVEKKİL MARKASI", bold: true, size: GLOBAL_FONT_SIZE, color: "FFFFFF", font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { before: 100, after: 50 } }),
+                            new Paragraph({ children: [new TextRun({ text: "(İZLENEN)", size: 14, color: "FFFFFF", italics: true, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { after: 100 } })
+                        ],
+                        shading: { fill: COLORS.CLIENT_HEADER },
+                        verticalAlign: "center",
+                        borders: { right: { style: BorderStyle.SINGLE, size: 6, color: "FFFFFF" } }
+                    }),
+                    new TableCell({
+                        width: { size: 50, type: WidthType.PERCENTAGE },
+                        children: [
+                            new Paragraph({ children: [new TextRun({ text: "BENZER MARKA", bold: true, size: GLOBAL_FONT_SIZE, color: "FFFFFF", font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { before: 100, after: 50 } }),
+                            new Paragraph({ children: [new TextRun({ text: "(BÜLTEN)", size: 14, color: "FFFFFF", italics: true, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { after: 100 } })
+                        ],
+                        shading: { fill: COLORS.SIMILAR_HEADER },
+                        verticalAlign: "center"
+                    })
+                ]
+            }),
+            new TableRow({ children: [createVisualCell(monitoredImg), createVisualCell(similarImg)] }),
+            createInfoRow("Nice Sınıfları", formatNiceClasses(monitoredMark.niceClasses), formatNiceClasses(similarMark.niceClasses), COLORS.NICE_BG),
+            createInfoRow("Başvuru No", monitoredMark.applicationNo, similarMark.applicationNo),
+            createInfoRow("Başvuru Tarihi", monitoredMark.applicationDate, similarMark.applicationDate, "FAFAFA"),
+            createInfoRow("Sahip", monitoredMark.ownerName, similarMark.ownerName)
+        ];
+
+        const successChance = String(similarMark.bs ?? "").trim();
+        const deadlineContent = [
+            new Paragraph({ children: [new TextRun({ text: "İTİRAZ İÇİN SON TARİH", size: GLOBAL_FONT_SIZE, color: COLORS.DEADLINE_TEXT, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 } }),
+            new Paragraph({ children: [new TextRun({ text: docObjectionDeadline, bold: true, size: GLOBAL_FONT_SIZE, color: COLORS.DEADLINE_TEXT, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { after: 120 } })
+        ];
+
+        if (successChance !== "") {
+            tableRows.push(new TableRow({
+                height: { value: 600, rule: "atLeast" },
+                children: [
+                    new TableCell({
+                        children: deadlineContent,
+                        shading: { fill: COLORS.DEADLINE_BG },
+                        verticalAlign: "center",
+                        borders: { top: { style: BorderStyle.SINGLE, size: 8, color: COLORS.CLIENT_HEADER }, right: { style: BorderStyle.SINGLE, size: 4, color: "FFFFFF" } }
+                    }),
+                    new TableCell({
+                        children: [
+                            new Paragraph({ children: [new TextRun({ text: "İTİRAZ BAŞARI ŞANSI", size: GLOBAL_FONT_SIZE, color: COLORS.DEADLINE_TEXT, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { before: 120, after: 60 } }),
+                            new Paragraph({ children: [new TextRun({ text: successChance.includes('%') ? successChance : `%${successChance}`, bold: true, size: GLOBAL_FONT_SIZE, color: COLORS.DEADLINE_TEXT, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { after: 120 } })
+                        ],
+                        shading: { fill: COLORS.DEADLINE_BG },
+                        verticalAlign: "center",
+                        borders: { top: { style: BorderStyle.SINGLE, size: 8, color: COLORS.SIMILAR_HEADER } }
+                    })
+                ]
+            }));
+        } else {
+            tableRows.push(new TableRow({
+                height: { value: 600, rule: "atLeast" },
+                children: [
+                    new TableCell({
+                        columnSpan: 2,
+                        children: deadlineContent,
+                        shading: { fill: COLORS.DEADLINE_BG },
+                        verticalAlign: "center",
+                        borders: { top: { style: BorderStyle.SINGLE, size: 8, color: COLORS.CLIENT_HEADER } }
+                    })
+                ]
+            }));
+        }
+
+        const elements = [
+            new Table({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                borders: {
+                    top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.SIMILAR_HEADER },
+                    bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.SIMILAR_HEADER },
+                    left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.SIMILAR_HEADER },
+                    right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.SIMILAR_HEADER },
+                    insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: COLORS.BORDER_LIGHT },
+                    insideVertical: { style: BorderStyle.SINGLE, size: 2, color: COLORS.BORDER_LIGHT }
+                },
+                rows: tableRows
+            })
+        ];
+
+        if (similarMark.note && String(similarMark.note).trim() !== "") {
+            elements.push(new Paragraph({ text: "", spacing: { after: 150 } }));
+            const logoUrl = `${window.location.origin}/evreka-logo.png`;
+            const logoImg = await _fetchValidatedBrowserImage(logoUrl, imageCache);
+            elements.push(new Table({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                rows: [
+                    new TableRow({
+                        children: [
+                            new TableCell({
+                                children: [
+                                    ...(logoImg ? [new Paragraph({ children: [new ImageRun({ data: logoImg.data, type: logoImg.type, transformation: { width: 100, height: 50 } })], alignment: AlignmentType.CENTER, spacing: { before: 100, after: 80 } })] : []),
+                                    new Paragraph({ children: [new TextRun({ text: "UZMAN DEĞERLENDİRMESİ", bold: true, size: GLOBAL_FONT_SIZE, color: COLORS.EXPERT_BORDER, font: FONT_FAMILY })], alignment: AlignmentType.CENTER, spacing: { before: logoImg ? 0 : 120, after: 120 } })
+                                ],
+                                shading: { fill: "FFFFFF" },
+                                verticalAlign: "center",
+                                borders: { bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.EXPERT_BORDER } }
+                            })
+                        ]
+                    }),
+                    new TableRow({
+                        children: [
+                            new TableCell({
+                                children: [
+                                    new Paragraph({ children: [new TextRun({ text: String(similarMark.note).trim(), size: GLOBAL_FONT_SIZE, color: COLORS.TEXT_DARK, font: FONT_FAMILY })], alignment: AlignmentType.LEFT, spacing: { before: 100, after: 100 } })
+                                ],
+                                shading: { fill: COLORS.EXPERT_BG },
+                                margins: { left: 150, right: 150, top: 100, bottom: 100 },
+                                verticalAlign: "center"
+                            })
+                        ]
+                    })
+                ],
+                borders: {
+                    top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.EXPERT_BORDER },
+                    bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.EXPERT_BORDER },
+                    left: { style: BorderStyle.SINGLE, size: 4, color: COLORS.EXPERT_BORDER },
+                    right: { style: BorderStyle.SINGLE, size: 4, color: COLORS.EXPERT_BORDER }
+                }
+            }));
+        }
+
+        elements.push(new Paragraph({ text: "", spacing: { after: 400 } }));
+        return elements;
+    };
+
+    const pageChunks = [];
+    const batchSize = 6;
+    for (let i = 0; i < reportData.length; i += batchSize) {
+        const slice = reportData.slice(i, i + batchSize);
+        const built = await Promise.all(slice.map((item) => buildPageElements(item)));
+        pageChunks.push(...built);
+    }
+
+    const reportContent = [];
+    pageChunks.forEach((els, idx) => {
+        if (idx > 0) reportContent.push(new Paragraph({ children: [new PageBreak()] }));
+        reportContent.push(...els);
+    });
+
+    const doc = new Document({ sections: [{ children: reportContent }] });
+    const blob = await Packer.toBlob(doc);
+    const safeDocName = String(ownerName || 'Muvekkil').replace(/[^a-zA-Z0-9]/g, '_').replace(/_+/g, '_').substring(0, 25) || 'Muvekkil';
+    const fileName = `${safeDocName}_Rapor.docx`;
+
+    // Arşiv yedeklemesini (bulletin_reports/...) Edge Function ile birebir aynı şekilde yap
+    const rawClientId = reportData[0]?.monitoredMark?.clientId || null;
+    if (rawClientId && bulletinNo) {
+        try {
+            const safeClientFolder = String(rawClientId).replace(/[^a-zA-Z0-9\-_]/g, '_');
+            const safeBulletinFolder = String(bulletinNo).replace(/[^a-zA-Z0-9\-_]/g, '_');
+            const storagePath = `bulletin_reports/${safeBulletinFolder}/${safeClientFolder}/${fileName}`;
+            await supabase.storage.from('brand_images').upload(storagePath, blob, {
+                contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                upsert: true
+            });
+        } catch (_) {}
+    }
+
+    return { blob, fileName };
+};
+
 const buildReportData = async (results) => {
     const reportData = [];
     const bulletinKey = document.getElementById('bulletinSelect')?.value;
@@ -2222,52 +2594,58 @@ const handleReportGeneration = async (event, options = {}) => {
             
             const reportData = await buildReportData(clientData.results);
 
-            console.log(`   -> [RAPOR EDGE FUNCTION] ${clientData.ownerName} için rapor emri gönderiliyor...`);
-            
-            const { data: response, error } = await supabase.functions.invoke('generate-similarity-report', { 
-                body: { results: reportData, bulletinNo: bulletinNo, isGlobalRequest: false },
-                headers: authHeader
-            });
+            let blob = null;
+            let generatedFileName = `${clientData.ownerName.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 25)}_Rapor.docx`;
 
-            if (error || !response?.success) {
-                failedOwnerCount++;
-                let serverBodyDetail = '';
+            // 10'dan fazla benzer markası olan büyük portföylerde (örn. 66 markalı Sabancı Holding)
+            // Supabase Edge Function 150 MB RAM sınırına (WORKER_RESOURCE_LIMIT) takılmamak için doğrudan tarayıcıda üret;
+            // küçük portföylerde ise Edge Function hata verirse otomatik olarak tarayıcı motoruna düş (fallback).
+            const useDirectBrowserEngine = reportData.length > 10;
+
+            if (!useDirectBrowserEngine) {
+                console.log(`   -> [RAPOR EDGE FUNCTION] ${clientData.ownerName} için rapor emri gönderiliyor (${reportData.length} kayıt)...`);
+                const { data: response, error } = await supabase.functions.invoke('generate-similarity-report', { 
+                    body: { results: reportData, bulletinNo: bulletinNo, isGlobalRequest: false },
+                    headers: authHeader
+                });
+
+                if (!error && response?.success && response?.file) {
+                    blob = new Blob([Uint8Array.from(atob(response.file), c => c.charCodeAt(0))], { 
+                        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' 
+                    });
+                    if (response.fileName) generatedFileName = response.fileName;
+                } else {
+                    console.warn(`   ⚠️ Edge Function yanıt vermedi, tarayıcı tabanlı DOCX üreticisine geçiliyor (${clientData.ownerName})...`);
+                }
+            } else {
+                console.log(`   -> [TARAYICI RAPOR MOTORU] ${clientData.ownerName} (${reportData.length} marka) bellek sınırı olmadan yerel olarak üretiliyor...`);
+            }
+
+            if (!blob) {
                 try {
-                    if (error?.context && typeof error.context.text === 'function') {
-                        const rawTxt = await error.context.text();
-                        try {
-                            const parsedErr = JSON.parse(rawTxt);
-                            serverBodyDetail = parsedErr?.error || rawTxt;
-                        } catch (_) {
-                            serverBodyDetail = rawTxt;
-                        }
-                    }
-                } catch (_) {}
-
-                const detail = response?.error || serverBodyDetail || error?.message || 'Rapor servisi başarısız yanıt verdi';
-                console.error(`   ❌ [RAPOR SERVİS HATASI] ${clientData.ownerName} için rapor üretilemedi:`, {
-                    detail,
-                    response,
-                    error
-                });
-                reportIssues.push({
-                    owner: clientData.ownerName,
-                    monitoredMark: '-', monitoredId: '-', resultId: '-',
-                    similarMark: '-', applicationNo: '-',
-                    reason: `Müvekkil raporu üretilemedi: ${detail}`
-                });
-                continue;
+                    const localDoc = await generateSimilarityReportInBrowser(reportData, clientData.ownerName, bulletinNo);
+                    blob = localDoc.blob;
+                    generatedFileName = localDoc.fileName || generatedFileName;
+                } catch (browserDocErr) {
+                    failedOwnerCount++;
+                    const detail = browserDocErr?.message || String(browserDocErr);
+                    console.error(`   ❌ [RAPOR SERVİS HATASI] ${clientData.ownerName} için rapor üretilemedi:`, browserDocErr);
+                    reportIssues.push({
+                        owner: clientData.ownerName,
+                        monitoredMark: '-', monitoredId: '-', resultId: '-',
+                        similarMark: '-', applicationNo: '-',
+                        reason: `Müvekkil raporu üretilemedi: ${detail}`
+                    });
+                    continue;
+                }
             }
 
             console.log(`   ✅ [RAPOR BAŞARILI] ${clientData.ownerName} raporu indiriliyor!`);
             reportCount++;
 
-            const blob = new Blob([Uint8Array.from(atob(response.file), c => c.charCodeAt(0))], { 
-                type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' 
-            });
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
-            link.download = response.fileName || `${clientData.ownerName.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 25)}_Rapor.docx`;
+            link.download = generatedFileName;
             document.body.appendChild(link); link.click(); document.body.removeChild(link);
 
             if (createTasks && reportData.length > 0) {
@@ -2439,7 +2817,7 @@ const handleReportGeneration = async (event, options = {}) => {
 
                     if (insertedMail && insertedMail.id) {
                         try {
-                            const reportFileName = response.fileName || `${clientData.ownerName.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 25)}_Rapor_${bulletinNo}.docx`;
+                            const reportFileName = generatedFileName.replace(/\.docx$/i, '') + `_${bulletinNo}.docx`;
                             const storagePath = `watch_reports/${Date.now()}_${reportFileName}`;
                             
                             const { error: uploadError } = await supabase.storage.from('documents').upload(storagePath, blob);

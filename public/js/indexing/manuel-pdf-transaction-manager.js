@@ -6,6 +6,7 @@ import { showNotification, debounce } from '../../utils.js';
 const INCOMING_DOCS_COLLECTION = 'incoming_documents';
 const STORAGE_BUCKET = 'documents';
 const generateUUID = () => crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).substr(2, 16);
+const DEFAULT_INDEXER_UID = '788e10fb-f137-4a78-b03d-840b14a14b87'; // Selcan AKOĞLU
 
 export class ManuelPdfTransactionManager {
     constructor() {
@@ -20,10 +21,14 @@ export class ManuelPdfTransactionManager {
         this.uploadedFilesMap = new Map(); 
         this.selectedRecordManual = null;
         this.currentRecordTransactions = []; 
-
         this._manualSearchSeq = 0;
         this._isDataLoaded = false;
         this._isLoadingData = false;
+
+        this.stagedBulkFiles = [];
+        this.assignableUsers = [];
+        this.defaultAssigneeId = DEFAULT_INDEXER_UID;
+        this.canViewAllDocs = false; // Sadece superadmin ve Selcan için true olur
 
         if (typeof window !== 'undefined') {
             window.manuelPdfTransactionManager = this;
@@ -38,11 +43,74 @@ export class ManuelPdfTransactionManager {
             this.currentUser = session?.user || null;
             if (!this.currentUser) return;
 
+            await this.resolveUserPermissions();
+            await this.loadAssignableUsers();
             this.setupEventListeners();
-            this.setupRealtimeListener(); 
+            this.setupRealtimeListener();
         } catch (error) {
             console.error('Init hatası:', error);
         }
+    }
+
+    async resolveUserPermissions() {
+        if (!this.currentUser) return;
+        try {
+            const { data } = await supabase
+                .from('users')
+                .select('role, email')
+                .eq('id', this.currentUser.id)
+                .maybeSingle();
+
+            const role = data?.role || null;
+            const email = (data?.email || this.currentUser.email || '').toLowerCase();
+            const isSuperAdmin = role === 'superadmin';
+            const isSelcan = this.currentUser.id === DEFAULT_INDEXER_UID || email.startsWith('selcanakoglu@');
+
+            this.canViewAllDocs = isSuperAdmin || isSelcan;
+        } catch (err) {
+            this.canViewAllDocs = this.currentUser.id === DEFAULT_INDEXER_UID;
+        }
+    }
+
+    async loadAssignableUsers() {
+        try {
+            const { data, error } = await supabase
+                .from('users')
+                .select('id, email, display_name, role, disabled')
+                .order('display_name', { ascending: true });
+
+            if (error) throw error;
+
+            this.assignableUsers = (data || [])
+                .filter(u => u.role !== 'client' && u.role !== 'belirsiz' && u.disabled !== true)
+                .sort((a, b) => (a.display_name || a.email || '').localeCompare(b.display_name || b.email || '', 'tr-TR'));
+
+            const selcan = this.assignableUsers.find(
+                u => u.id === DEFAULT_INDEXER_UID ||
+                     (u.email || '').toLowerCase().startsWith('selcanakoglu@') ||
+                     (u.display_name || '').toLocaleLowerCase('tr-TR').startsWith('selcan')
+            );
+            if (selcan) {
+                this.defaultAssigneeId = selcan.id;
+            } else if (this.assignableUsers.length > 0) {
+                this.defaultAssigneeId = this.assignableUsers[0].id;
+            }
+
+            this.populateBulkAssigneeSelect();
+        } catch (err) {
+            console.error('Atanabilir kullanıcı listesi alınamadı:', err);
+        }
+    }
+
+    populateBulkAssigneeSelect() {
+        const selectEl = document.getElementById('bulkAssigneeSelect');
+        if (!selectEl) return;
+
+        selectEl.innerHTML = this.assignableUsers.map(u => {
+            const label = u.display_name ? `${u.display_name} (${u.email})` : u.email;
+            const isDefault = u.id === this.defaultAssigneeId;
+            return `<option value="${u.id}" ${isDefault ? 'selected' : ''}>${label}${isDefault ? ' — Varsayılan' : ''}</option>`;
+        }).join('');
     }
 
     async loadAllData() {
@@ -70,11 +138,33 @@ export class ManuelPdfTransactionManager {
             uploadButton.addEventListener('dragleave', (e) => e.preventDefault());
             uploadButton.addEventListener('drop', (e) => {
                 e.preventDefault();
-                const files = Array.from(e.dataTransfer.files).filter(file => file.type === 'application/pdf');
-                if (files.length > 0) this.processFiles(files);
+                const files = Array.from(e.dataTransfer.files).filter(
+                    file => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+                );
+                if (files.length > 0) this.stageBulkFiles(files);
             });
-            fileInput.addEventListener('change', (e) => this.processFiles(Array.from(e.target.files)));
+            fileInput.addEventListener('change', (e) => {
+                const files = Array.from(e.target.files).filter(
+                    file => file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+                );
+                if (files.length > 0) this.stageBulkFiles(files);
+                fileInput.value = '';
+            });
         }
+
+        document.getElementById('confirmBulkUploadBtn')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            const assigneeId = document.getElementById('bulkAssigneeSelect')?.value || this.defaultAssigneeId;
+            if (this.stagedBulkFiles.length > 0) {
+                this.processFiles(this.stagedBulkFiles, assigneeId);
+            }
+        });
+
+        document.getElementById('clearStagedFilesBtn')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.stagedBulkFiles = [];
+            this.renderStagedBulkFiles();
+        });
 
         document.querySelectorAll('.tab-navigation .nav-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
@@ -164,17 +254,82 @@ export class ManuelPdfTransactionManager {
         });
     }
 
-    async processFiles(files) {
+    stageBulkFiles(files) {
+        files.forEach(file => {
+            const exists = this.stagedBulkFiles.some(f => f.name === file.name && f.size === file.size);
+            if (!exists) this.stagedBulkFiles.push(file);
+        });
+
+        const selectEl = document.getElementById('bulkAssigneeSelect');
+        if (selectEl && !selectEl.value) {
+            selectEl.value = this.defaultAssigneeId;
+        }
+
+        this.renderStagedBulkFiles();
+    }
+
+    removeStagedBulkFile(index) {
+        this.stagedBulkFiles.splice(index, 1);
+        this.renderStagedBulkFiles();
+    }
+
+    renderStagedBulkFiles() {
+        const box = document.getElementById('bulkUploadStagingBox');
+        const listEl = document.getElementById('stagedFilesList');
+        const countEl = document.getElementById('stagedFilesCount');
+        if (!box || !listEl) return;
+
+        if (this.stagedBulkFiles.length === 0) {
+            box.style.display = 'none';
+            listEl.innerHTML = '';
+            if (countEl) countEl.textContent = '0';
+            return;
+        }
+
+        box.style.display = 'block';
+        if (countEl) countEl.textContent = String(this.stagedBulkFiles.length);
+
+        listEl.innerHTML = this.stagedBulkFiles.map((file, idx) => {
+            const extractedNo = this.extractApplicationNumber(file.name);
+            return `
+                <div class="d-flex justify-content-between align-items-center bg-white border rounded px-3 py-2 mb-1">
+                    <div class="text-truncate mr-2">
+                        <i class="fas fa-file-pdf text-danger mr-2"></i>
+                        <strong class="small text-dark">${file.name}</strong>
+                        <span class="badge badge-light border ml-2">${extractedNo ? 'No: ' + extractedNo : 'No Tespit Edilemedi'}</span>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-light text-danger border"
+                            onclick="window.manuelPdfTransactionManager.removeStagedBulkFile(${idx})" title="Listeden Çıkar">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async processFiles(files, assignedUserId = this.defaultAssigneeId) {
+        if (!files || files.length === 0) return;
         if (window.SimpleLoadingController) window.SimpleLoadingController.show({ text: 'Dosyalar Yükleniyor' });
         try {
-            for (const file of files) await this.uploadFileToSupabase(file);
-            if (window.SimpleLoadingController) window.SimpleLoadingController.showSuccess(`${files.length} dosya başarıyla yüklendi.`);
-            
+            const filesCopy = [...files];
+            for (const file of filesCopy) {
+                await this.uploadFileToSupabase(file, assignedUserId);
+            }
+
+            this.stagedBulkFiles = [];
+            this.renderStagedBulkFiles();
+            const selectEl = document.getElementById('bulkAssigneeSelect');
+            if (selectEl) selectEl.value = this.defaultAssigneeId;
+
+            if (window.SimpleLoadingController) {
+                window.SimpleLoadingController.showSuccess(`${filesCopy.length} dosya başarıyla yüklendi ve atandı.`);
+            }
+
             await this.fetchManualFiles();
 
             const mainTabBtn = document.querySelector('[data-tab="bulk-indexing-pane"]');
             if (mainTabBtn) mainTabBtn.click();
-            
+
             const manualSubTabBtn = document.querySelector('[data-target="manual-uploaded-tab"]');
             if (manualSubTabBtn) {
                 document.querySelectorAll('.notification-tab-btn').forEach(b => b.classList.remove('active'));
@@ -182,7 +337,7 @@ export class ManuelPdfTransactionManager {
                     p.classList.remove('active');
                     p.style.display = 'none';
                 });
-                
+
                 manualSubTabBtn.classList.add('active');
                 const targetPane = document.getElementById('manual-uploaded-tab');
                 if (targetPane) {
@@ -190,10 +345,9 @@ export class ManuelPdfTransactionManager {
                     targetPane.style.display = 'block';
                 }
             }
-
         } catch (error) {
             if (window.SimpleLoadingController) window.SimpleLoadingController.hide();
-            showNotification('Yükleme sırasında bir hata oluştu.', 'error');
+            showNotification('Yükleme sırasında bir hata oluştu: ' + error.message, 'error');
         }
     }
 
@@ -208,7 +362,7 @@ export class ManuelPdfTransactionManager {
         return extractedNumbers.length > 0 ? extractedNumbers[0] : null;
     }
 
-    async uploadFileToSupabase(file) {
+    async uploadFileToSupabase(file, assignedUserId = this.defaultAssigneeId) {
         if (file._isProcessing) return;
         file._isProcessing = true;
 
@@ -216,101 +370,166 @@ export class ManuelPdfTransactionManager {
             const id = generateUUID();
             const cleanName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
             const storagePath = `incoming_documents/${this.currentUser.id}/${Date.now()}_${cleanName}`;
-            
+
             const { error: uploadError } = await supabase.storage.from(STORAGE_BUCKET).upload(storagePath, file);
             if (uploadError) throw uploadError;
 
             const { data: urlData } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
             const extractedAppNumber = this.extractApplicationNumber(file.name);
-            
+
             const pdfData = {
                 id: id,
                 file_name: file.name,
                 file_url: urlData.publicUrl,
                 file_path: storagePath,
-                document_source: 'manual', 
+                document_source: 'manual',
                 status: 'pending',
                 application_number: extractedAppNumber || null,
-                ip_record_id: null, 
-                user_id: this.currentUser.id, 
+                ip_record_id: null,
+                user_id: this.currentUser.id,
+                assigned_user_id: assignedUserId || this.defaultAssigneeId,
                 created_at: new Date().toISOString()
             };
-            
+
             const { error: dbError } = await supabase.from(INCOMING_DOCS_COLLECTION).insert(pdfData);
             if (dbError) throw dbError;
 
             return pdfData;
-        } catch (error) { throw error; }
+        } catch (error) {
+            throw error;
+        }
     }
 
     async fetchManualFiles() {
         if (!this.currentUser) return;
-        const { data, error } = await supabase.from(INCOMING_DOCS_COLLECTION)
+        let query = supabase.from(INCOMING_DOCS_COLLECTION)
             .select('*')
-            .eq('user_id', this.currentUser.id)
             .eq('document_source', 'manual')
-            .order('created_at', { ascending: false });
-        
+            .eq('status', 'pending');
+
+        // Superadmin veya Selcan değilse DB'den sadece kendisine atanmış manuel evrakları çek
+        if (!this.canViewAllDocs) {
+            query = query.eq('assigned_user_id', this.currentUser.id);
+        }
+
+        const { data, error } = await query.order('created_at', { ascending: false });
+
         if (!error) this.processFetchedFiles(data || []);
     }
 
     setupRealtimeListener() {
         if (!this.currentUser) return;
 
-        this.fetchManualFiles(); 
+        this.fetchManualFiles();
 
         this.unsubscribe = supabase.channel('incoming_documents_changes')
-            .on('postgres_changes', { event: '*', schema: 'public', table: INCOMING_DOCS_COLLECTION, filter: `user_id=eq.${this.currentUser.id}` }, () => {
+            .on('postgres_changes', { event: '*', schema: 'public', table: INCOMING_DOCS_COLLECTION }, () => {
                 this.fetchManualFiles();
+                window.etebsManager?.loadAndProcessDocuments?.(true);
             })
             .subscribe();
     }
 
     processFetchedFiles(data) {
         this.uploadedFiles = data.map(doc => ({
-            id: doc.id, fileName: doc.file_name, fileUrl: doc.file_url, filePath: doc.file_path,
-            extractedAppNumber: doc.application_number, status: doc.status
+            id: doc.id,
+            fileName: doc.file_name,
+            fileUrl: doc.file_url,
+            filePath: doc.file_path,
+            extractedAppNumber: doc.application_number,
+            status: doc.status,
+            uploadedByUserId: doc.user_id,
+            assigned_user_id: doc.assigned_user_id || this.defaultAssigneeId
         }));
         this.updateUI();
     }
 
+    async reassignManualFile(fileId, newAssigneeId) {
+        try {
+            const { error } = await supabase
+                .from(INCOMING_DOCS_COLLECTION)
+                .update({ assigned_user_id: newAssigneeId })
+                .eq('id', fileId)
+                .eq('status', 'pending');
+
+            if (error) throw error;
+
+            const item = this.uploadedFiles.find(f => f.id === fileId);
+            if (item) item.assigned_user_id = newAssigneeId;
+
+            this.updateUI();
+            showNotification('İndeksleme sorumlusu güncellendi.', 'success');
+        } catch (err) {
+            showNotification('Atama güncellenemedi: ' + err.message, 'error');
+        }
+    }
+
     updateUI() {
-        const pendingFiles = this.uploadedFiles.filter(f => f.status === 'pending');
-        const badge = document.getElementById('manualUploadedBadge');
-        if (badge) badge.textContent = pendingFiles.length;
-        
+        const allPendingFiles = this.uploadedFiles.filter(f => f.status === 'pending');
+        const onlyMine = !this.canViewAllDocs || Boolean(window.etebsManager?.onlyMyAssigned);
+        const visibleFiles = onlyMine
+            ? allPendingFiles.filter(f => (f.assigned_user_id || this.defaultAssigneeId) === this.currentUser?.id)
+            : allPendingFiles;
+
+        if (typeof window.syncIndexingCounters === 'function') {
+            window.syncIndexingCounters();
+        } else {
+            const badge = document.getElementById('manualUploadedBadge');
+            if (badge) badge.textContent = visibleFiles.length;
+        }
+
         const container = document.getElementById('manualUploadedList');
         if (!container) return;
 
-        if (pendingFiles.length === 0) {
+        if (visibleFiles.length === 0) {
             container.innerHTML = '<div style="padding:20px; text-align:center; color:#999;">Liste boş</div>';
             return;
         }
 
-        container.innerHTML = pendingFiles.map(file => {
+        container.innerHTML = visibleFiles.map(file => {
             const qParam = file.extractedAppNumber ? `&q=${encodeURIComponent(file.extractedAppNumber)}` : '';
-            
+            const currentAssignee = file.assigned_user_id || this.defaultAssigneeId;
+            const isMine = currentAssignee === this.currentUser?.id;
+
+            const optionsHtml = this.assignableUsers.map(u => {
+                const name = u.display_name || u.email;
+                return `<option value="${u.id}" ${u.id === currentAssignee ? 'selected' : ''}>${name}</option>`;
+            }).join('');
+
             return `
-            <div class="pdf-list-item" style="border-left: 4px solid #0d6efd;">
-                <div style="display:flex; align-items:center;">
-                    <div class="pdf-icon"><i class="fas fa-file-pdf text-danger mr-3"></i></div>
-                    <div class="pdf-details">
-                        <div class="pdf-name" style="font-weight: bold;">${file.fileName}</div>
-                        <div class="pdf-meta text-muted small">${file.extractedAppNumber ? `No: ${file.extractedAppNumber}` : 'No Bulunamadı'}</div>
+            <div class="pdf-list-item" style="border-left: 4px solid ${isMine ? '#e74a3b' : '#0d6efd'};">
+                <div style="display:flex; align-items:center; flex:1; min-width:0;">
+                    <div class="pdf-icon"><i class="fas fa-file-pdf fa-2x text-danger mr-3"></i></div>
+                    <div class="pdf-details" style="min-width:0;">
+                        <div class="pdf-name text-truncate" style="font-weight: bold;">
+                            ${file.fileName}
+                            ${isMine ? '<span class="badge badge-danger ml-2">Size Atandı</span>' : ''}
+                        </div>
+                        <div class="pdf-meta text-muted small">
+                            ${file.extractedAppNumber ? `No: <strong>${file.extractedAppNumber}</strong>` : 'No Bulunamadı'}
+                        </div>
                     </div>
                 </div>
-                <div class="pdf-actions">
-                    <button class="btn btn-light btn-sm pdf-action-btn" title="Görüntüle" onclick="window.open('${file.fileUrl}', '_blank')">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                    
-                    <button class="btn btn-primary btn-sm pdf-action-btn" title="İndeksle" onclick="window.location.href='indexing-detail.html?pdfId=${file.id}${qParam}'">
-                        <i class="fas fa-edit"></i>
-                    </button>
-                    
-                    <button class="btn btn-light btn-sm pdf-action-btn pdf-action-danger" title="Sil" onclick="window.manuelPdfTransactionManager.deleteFilePermanently('${file.id}')">
-                        <i class="fas fa-trash"></i>
-                    </button>
+                <div class="d-flex align-items-center" style="gap: 10px;">
+                    <div class="d-flex align-items-center">
+                        <small class="text-muted mr-1 font-weight-bold">İndeksleyecek:</small>
+                        <select class="form-control form-control-sm manual-assignee-select"
+                                style="width: auto; min-width: 165px; height: 32px; padding: 2px 8px; font-size: 0.82rem;"
+                                onchange="window.manuelPdfTransactionManager.reassignManualFile('${file.id}', this.value)">
+                            ${optionsHtml}
+                        </select>
+                    </div>
+                    <div class="pdf-actions">
+                        <button class="btn btn-light btn-sm pdf-action-btn" title="Görüntüle" onclick="window.open('${file.fileUrl}', '_blank')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <button class="btn btn-primary btn-sm pdf-action-btn" title="İndeksle" onclick="window.location.href='indexing-detail.html?pdfId=${file.id}${qParam}'">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="btn btn-light btn-sm pdf-action-btn pdf-action-danger" title="Sil" onclick="window.manuelPdfTransactionManager.deleteFilePermanently('${file.id}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
             `;

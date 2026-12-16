@@ -577,6 +577,15 @@ class NotificationsManager {
                 name: doc.document_name || 'Mahkemeye_Sunulan_PDF.pdf',
                 url: doc.document_url
             }));
+        } else if (mail.source === 'auto_instruction_response') {
+            // "Talimatınız Alındı" ve "Dosya Kapatıldı" standart teyit mailleri eksizdir;
+            // bağlı işin (task_documents) içindeki dilekçe taslağı veya tebligat evraklarını fallback ile çekmemelidir.
+            const { data, error } = await supabase
+                .from('mail_attachments')
+                .select('file_name, url')
+                .eq('notification_id', notification.id);
+            if (error) throw new Error('Bildirim ekleri okunamadı: ' + error.message);
+            attachments = (data || []).map(doc => ({ name: doc.file_name || 'Ek', url: doc.url }));
         } else {
             const { data, error } = await supabase
                 .from('mail_attachments')

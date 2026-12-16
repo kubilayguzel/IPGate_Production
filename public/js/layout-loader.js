@@ -1,7 +1,8 @@
 // public/js/layout-loader.js
 
 const LAYOUT_CACHE_KEY = 'app_layout_v2_html';
-const MENU_CACHE_KEY = 'app_layout_v3_menu';
+const MENU_CACHE_KEY = 'app_layout_v4_menu';
+const DEFAULT_INDEXER_UID = '788e10fb-f137-4a78-b03d-840b14a14b87'; // Selcan AKOĞLU
 
 const menuItems = [
   { id: 'dashboard', text: 'Dashboard', link: 'dashboard.html', icon: 'fas fa-tachometer-alt', category: 'Ana Menü' },
@@ -319,9 +320,54 @@ async function setupMenuBadges(supabase, userId) {
 
       updateBadgeUI('my-tasks', myTasksCount || 0);
     }
+    // Belge İndeksleme (Kullanıcıya Özel Kırmızı Rozet)
+    if (userId) {
+      await refreshIndexingMenuBadge(supabase, userId);
+      window.refreshIndexingMenuBadge = () => refreshIndexingMenuBadge(supabase, userId);
+    }
   } catch (e) {
     // badge sorguları RLS yüzünden patlarsa sessiz geç
     console.warn("Badge güncellenirken bir sorun oluştu:", e);
+  }
+}
+
+export async function refreshIndexingMenuBadge(supabaseClient, userId) {
+  if (!supabaseClient || !userId) return 0;
+
+  try {
+    let query = supabaseClient
+      .from('incoming_documents')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'pending')
+      .in('document_source', ['etebs', 'manual']);
+
+    if (userId === DEFAULT_INDEXER_UID) {
+      query = query.or(`assigned_user_id.eq.${userId},assigned_user_id.is.null`);
+    } else {
+      query = query.eq('assigned_user_id', userId);
+    }
+
+    const { count, error } = await query;
+    if (error) throw error;
+
+    const myPendingCount = count || 0;
+    updateBadgeUI('indexing', myPendingCount);
+
+    const badgeEl = document.getElementById('badge-indexing');
+    if (badgeEl) {
+      if (myPendingCount > 0) {
+        badgeEl.classList.add('bg-danger', 'text-white');
+        badgeEl.style.backgroundColor = '#ef4444';
+        badgeEl.style.color = '#ffffff';
+        badgeEl.style.display = 'inline-block';
+      } else {
+        badgeEl.style.display = 'none';
+      }
+    }
+    return myPendingCount;
+  } catch (err) {
+    console.warn('Belge indeksleme menü rozeti güncellenemedi:', err);
+    return 0;
   }
 }
 

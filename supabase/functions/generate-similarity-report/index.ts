@@ -48,7 +48,7 @@ interface ValidatedImage {
 // "Unsupported image type" / "Invalid JPG" hatasıyla tüm fonksiyonu çökertir.
 // Bu fonksiyon gerçek dosya imzasını (magic bytes) doğrular; desteklenmeyen formatları güvenle eler.
 function validateDocxImageBytes(buf: ArrayBuffer | null): ValidatedImage | null {
-    if (!buf || buf.byteLength < 24) return null;
+    if (!buf || buf.byteLength < 24 || buf.byteLength > 2_000_000) return null; // 2MB üstü dev görsellerin Edge RAM'ini tüketmesini önle
     const bytes = new Uint8Array(buf);
 
     // PNG: 89 50 4E 47 0D 0A 1A 0A
@@ -441,7 +441,7 @@ serve(async (req) => {
 
             // Sayfaları 5'erli paralel paketler halinde hazırla (hem hızlı hem bellek dostu)
             const pageElementChunks: any[][] = [];
-            const batchSize = 5;
+            const batchSize = 2; // Edge Function 150MB RAM limitini (WORKER_RESOURCE_LIMIT) aşmamak için düşük eşzamanlılık
             for (let b = 0; b < groups.length; b += batchSize) {
                 const slice = groups.slice(b, b + batchSize);
                 const built = await Promise.all(

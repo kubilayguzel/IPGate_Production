@@ -222,6 +222,23 @@
                 </div>
             </div>
 
+            <div id="myPendingIndexingAlert" class="alert alert-danger shadow-sm align-items-center justify-content-between mb-4" style="display: none; border-radius: 10px; border-left: 5px solid #c82333;">
+                <div class="d-flex align-items-center">
+                    <span class="badge badge-danger mr-3 p-2" style="font-size: 0.95rem; border-radius: 8px;">
+                        <i class="fas fa-bell"></i> <span id="myPendingIndexingCount">0</span>
+                    </span>
+                    <div>
+                        <strong class="d-block">İndekslemenizi Bekleyen Evrak Var</strong>
+                        <span class="small">Üzerinize atanmış bekleyen <strong id="myPendingIndexingTextCount">0</strong> adet evrak bulunuyor.</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <button type="button" id="btnToggleMyAssignedFilter" class="btn btn-sm btn-outline-danger bg-white font-weight-bold">
+                        <i class="fas fa-user-check mr-1"></i> Sadece Bana Atananları Göster
+                    </button>
+                </div>
+            </div>
+
             <div class="tab-navigation">
                 <button class="nav-btn tab-btn active" data-tab="manual-indexing-pane">
                     <i class="fas fa-edit"></i> Manuel İşlem
@@ -388,10 +405,38 @@
                             <div class="file-upload-area" id="bulkFilesButton">
                                 <i class="fas fa-file-pdf fa-3x text-danger"></i>
                                 <span class="mt-2">Toplu PDF Dosyalarını Sürükleyin veya Tıklayın</span>
+                                <small class="text-muted mt-1">Dosyaları ekledikten sonra indekslemeyi yapacak kullanıcıyı seçebilirsiniz.</small>
                             </div>
                             <input type="file" id="bulkFiles" multiple style="display:none;" accept=".pdf">
-                            <div id="bulkFilesInfo" class="mt-2 text-center text-muted small" style="display:none;"></div>
+
+                            <div id="bulkUploadStagingBox" class="mt-3 p-3 bg-light border rounded" style="display: none;">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="font-weight-bold text-primary mb-0">
+                                        <i class="fas fa-paperclip mr-1"></i> Yüklemeye Hazır Evraklar (<span id="stagedFilesCount">0</span>)
+                                    </h6>
+                                    <button type="button" id="clearStagedFilesBtn" class="btn btn-sm btn-link text-danger p-0">
+                                        <i class="fas fa-trash-alt mr-1"></i> Listeyi Temizle
+                                    </button>
+                                </div>
+
+                                <div id="stagedFilesList" class="mb-3" style="max-height: 200px; overflow-y: auto;"></div>
+
+                                <div class="row align-items-end">
+                                    <div class="col-md-7 form-group mb-2 mb-md-0">
+                                        <label class="form-label mb-1" for="bulkAssigneeSelect">
+                                            <i class="fas fa-user-tag mr-1"></i> İndekslemeyi Yapacak Kullanıcı
+                                        </label>
+                                        <select id="bulkAssigneeSelect" class="form-select shadow-sm"></select>
+                                    </div>
+                                    <div class="col-md-5 text-right">
+                                        <button type="button" id="confirmBulkUploadBtn" class="btn btn-primary btn-block shadow-sm">
+                                            <i class="fas fa-cloud-upload-alt mr-2"></i> Evrakları Yükle ve Ata
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+
                     </div>
                     
                     <div id="notificationsSection">

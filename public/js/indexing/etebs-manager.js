@@ -11,34 +11,68 @@ function showNotification(message, type = 'info') {
     else console.log(`[${type}] ${message}`);
 }
 
+const DEFAULT_INDEXER_UID = '788e10fb-f137-4a78-b03d-840b14a14b87'; // Selcan AKOĞLU
+
 export class ETEBSManager {
     constructor() {
         this.currentMode = 'etebs'; // 'etebs' | 'upload'
-        this.matcher = new RecordMatcher(); 
-        
-        // Veri Havuzları (İndekslenenler kaldırıldı)
+        this.matcher = new RecordMatcher();
+
         this.matchedDocs = [];
         this.unmatchedDocs = [];
+        this.onlyMyAssigned = false;
+        this.currentUser = null;
+        this.currentUserRole = null;
+        this.canViewAllDocs = false; // Sadece superadmin ve Selcan için true olur
+        this.assignableUsers = [];
 
-        // Pagination Referansları
         this.paginations = { matched: null, unmatched: null };
-        
-        // 🔥 ÇÖZÜM 1: Çift yüklemeyi engellemek için kilit (lock) mekanizması
         this._isLoading = false;
 
-        // Başlat
+        window.syncIndexingCounters = () => this.syncAllCounters();
+
         this.init();
     }
 
     async init() {
-        // 1. Badge'i güncelle
-        await this.updateMainBadgeCount();
+        const session = await authService.getCurrentSession();
+        this.currentUser = session?.user || null;
 
-        // 2. Event Listener'ları kur
+        await this.resolveUserPermissions();
+        await this.loadAssignableUsers();
         this.bindEvents();
+        this.bindMyAssignedFilterButton();
 
-        // 3. Sayfa açılışında Supabase'den evrakları çek
         await this.loadAndProcessDocuments(true);
+    }
+
+    async resolveUserPermissions() {
+        if (!this.currentUser) return;
+        try {
+            const { data } = await supabase
+                .from('users')
+                .select('role, email')
+                .eq('id', this.currentUser.id)
+                .maybeSingle();
+
+            this.currentUserRole = data?.role || null;
+            const email = (data?.email || this.currentUser.email || '').toLowerCase();
+
+            const isSuperAdmin = this.currentUserRole === 'superadmin';
+            const isSelcan = this.currentUser.id === DEFAULT_INDEXER_UID || email.startsWith('selcanakoglu@');
+
+            // Yalnızca superadmin ve Selcan tüm evrakları görebilir
+            this.canViewAllDocs = isSuperAdmin || isSelcan;
+
+            // Diğer kullanıcılar zorunlu olarak yalnızca kendi evraklarını görür
+            if (!this.canViewAllDocs) {
+                this.onlyMyAssigned = true;
+            }
+        } catch (err) {
+            console.warn('Kullanıcı yetkisi kontrol edilemedi:', err);
+            this.canViewAllDocs = this.currentUser.id === DEFAULT_INDEXER_UID;
+            if (!this.canViewAllDocs) this.onlyMyAssigned = true;
+        }
     }
 
     async fetchNotifications(isSilent = false, triggerServerSync = false) {
@@ -48,26 +82,131 @@ export class ETEBSManager {
         await this.loadAndProcessDocuments(isSilent);
     }
 
-    // ============================================================
-    // 1. BADGE YÖNETİMİ
-    // ============================================================
-    async updateMainBadgeCount() {
+    async loadAssignableUsers() {
         try {
-            const { count, error } = await supabase
-                .from('incoming_documents')
-                .select('*', { count: 'exact', head: true })
-                .eq('status', 'pending');
-            
-            if (error) throw error;
+            const { data, error } = await supabase
+                .from('users')
+                .select('id, email, display_name, role, disabled')
+                .order('display_name', { ascending: true });
 
-            const badge = document.querySelector('.tab-badge') || document.getElementById('totalBadge');
-            if (badge) {
-                badge.textContent = count || 0;
-                badge.style.display = count > 0 ? 'inline-block' : 'none';
+            if (!error && data) {
+                this.assignableUsers = data
+                    .filter(u => u.role !== 'client' && u.role !== 'belirsiz' && u.disabled !== true)
+                    .sort((a, b) => (a.display_name || a.email || '').localeCompare(b.display_name || b.email || '', 'tr-TR'));
             }
-        } catch (error) {
-            console.warn('Badge güncelleme hatası:', error);
+        } catch (e) {
+            console.warn('Atanabilir kullanıcılar çekilemedi:', e);
         }
+    }
+
+    bindMyAssignedFilterButton() {
+        const btn = document.getElementById('btnToggleMyAssignedFilter');
+        if (!btn) return;
+
+        // Tüm evrakları görme yetkisi yoksa geçiş butonunu gizle
+        if (!this.canViewAllDocs) {
+            btn.style.display = 'none';
+            return;
+        }
+
+        btn.style.display = 'inline-block';
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = '1';
+
+        btn.addEventListener('click', () => {
+            if (!this.canViewAllDocs) return;
+
+            this.onlyMyAssigned = !this.onlyMyAssigned;
+            btn.classList.toggle('btn-danger', this.onlyMyAssigned);
+            btn.classList.toggle('text-white', this.onlyMyAssigned);
+            btn.classList.toggle('btn-outline-danger', !this.onlyMyAssigned);
+            btn.classList.toggle('bg-white', !this.onlyMyAssigned);
+            btn.innerHTML = this.onlyMyAssigned
+                ? '<i class="fas fa-list mr-1"></i> Tüm Evrakları Göster'
+                : '<i class="fas fa-user-check mr-1"></i> Sadece Bana Atananları Göster';
+
+            const bulkTabBtn = document.querySelector('[data-tab="bulk-indexing-pane"]');
+            if (bulkTabBtn && !bulkTabBtn.classList.contains('active')) {
+                bulkTabBtn.click();
+            }
+
+            this.renderAllTabs();
+            window.manuelPdfTransactionManager?.updateUI?.();
+        });
+    }
+
+    isAssignedToMe(doc) {
+        if (!this.currentUser) return false;
+        const assignee = doc.assigned_user_id || DEFAULT_INDEXER_UID;
+        return assignee === this.currentUser.id;
+    }
+
+    shouldFilterToMine() {
+        return !this.canViewAllDocs || this.onlyMyAssigned;
+    }
+
+    // ============================================================
+    // 1. BADGE VE SAYAÇ YÖNETİMİ
+    // ============================================================
+    async syncAllCounters() {
+        const manualMgr = window.manuelPdfTransactionManager;
+        const pendingManualDocs = (manualMgr?.uploadedFiles || []).filter(f => f.status === 'pending');
+
+        const filterMine = this.shouldFilterToMine();
+
+        // Sekme içi ve ana ETEBS Tebligatları sayacı kullanıcının görme yetkisine göre hesaplanır
+        const visibleMatchedCount = filterMine
+            ? this.matchedDocs.filter(d => this.isAssignedToMe(d)).length
+            : this.matchedDocs.length;
+
+        const visibleUnmatchedCount = filterMine
+            ? this.unmatchedDocs.filter(d => this.isAssignedToMe(d)).length
+            : this.unmatchedDocs.length;
+
+        const visibleManualCount = filterMine
+            ? pendingManualDocs.filter(d => this.isAssignedToMe(d)).length
+            : pendingManualDocs.length;
+
+        // ETEBS Tebligatları ana sayacı = Kullanıcının görebildiği (Eşleşen + Eşleşmeyen + Yüklenen) toplamı
+        const totalVisiblePendingCount = visibleMatchedCount + visibleUnmatchedCount + visibleManualCount;
+
+        this._updateTabBadge('etebsMatchedBadge', visibleMatchedCount);
+        this._updateTabBadge('etebsUnmatchedBadge', visibleUnmatchedCount);
+        this._updateTabBadge('manualUploadedBadge', visibleManualCount);
+
+        const totalBadge = document.querySelector('.tab-badge') || document.getElementById('totalBadge');
+        if (totalBadge) {
+            totalBadge.textContent = totalVisiblePendingCount;
+            totalBadge.style.display = 'inline-block';
+        }
+
+        // Kırmızı uyarı kutusu her zaman kullanıcının kendi üzerine atanmış evrak sayısını gösterir
+        const myCount =
+            this.matchedDocs.filter(d => this.isAssignedToMe(d)).length +
+            this.unmatchedDocs.filter(d => this.isAssignedToMe(d)).length +
+            pendingManualDocs.filter(d => this.isAssignedToMe(d)).length;
+
+        const alertBox = document.getElementById('myPendingIndexingAlert');
+        const countBadge = document.getElementById('myPendingIndexingCount');
+        const countText = document.getElementById('myPendingIndexingTextCount');
+
+        if (alertBox) {
+            if (myCount > 0 || (this.canViewAllDocs && this.onlyMyAssigned)) {
+                alertBox.style.display = 'flex';
+                if (countBadge) countBadge.textContent = myCount;
+                if (countText) countText.textContent = myCount;
+            } else {
+                alertBox.style.display = 'none';
+            }
+        }
+
+        if (typeof window.refreshIndexingMenuBadge === 'function') {
+            window.refreshIndexingMenuBadge();
+        }
+    }
+
+    async updateMainBadgeCount() {
+        await this.syncAllCounters();
     }
 
     // ============================================================
@@ -154,12 +293,18 @@ export class ETEBSManager {
         }
 
         try {
-            const { data: snapPending, error } = await supabase
+            let etebsQuery = supabase
                 .from('incoming_documents')
                 .select('*')
                 .eq('status', 'pending')
-                .eq('document_source', 'etebs') 
-                .limit(150);
+                .eq('document_source', 'etebs');
+
+            // Superadmin veya Selcan değilse DB'den sadece kendisine atanmış evrakları çek
+            if (!this.canViewAllDocs && this.currentUser?.id) {
+                etebsQuery = etebsQuery.eq('assigned_user_id', this.currentUser.id);
+            }
+
+            const { data: snapPending, error } = await etebsQuery.limit(1000);
                 
             if (error) throw error;
 
@@ -276,15 +421,44 @@ export class ETEBSManager {
     // 4. UI RENDER VE PAGINATION
     // ============================================================
     renderAllTabs() {
-        this._updateTabBadge('etebsMatchedBadge', this.matchedDocs.length);
-        this._updateTabBadge('etebsUnmatchedBadge', this.unmatchedDocs.length);
-
         const sortFn = (a, b) => (b.uploadedAt || 0) - (a.uploadedAt || 0);
+        const filterMine = this.shouldFilterToMine();
 
-        this.setupPagination('matched', this.matchedDocs.sort(sortFn), 'etebsMatchedList');
-        this.setupPagination('unmatched', this.unmatchedDocs.sort(sortFn), 'etebsUnmatchedList');
+        const visibleMatched = (filterMine
+            ? this.matchedDocs.filter(d => this.isAssignedToMe(d))
+            : [...this.matchedDocs]).sort(sortFn);
 
-        this._autoSwitchTab();
+        const visibleUnmatched = (filterMine
+            ? this.unmatchedDocs.filter(d => this.isAssignedToMe(d))
+            : [...this.unmatchedDocs]).sort(sortFn);
+
+        this.setupPagination('matched', visibleMatched, 'etebsMatchedList');
+        this.setupPagination('unmatched', visibleUnmatched, 'etebsUnmatchedList');
+
+        this.syncAllCounters();
+        this._autoSwitchTab(visibleMatched.length, visibleUnmatched.length);
+    }
+
+    _updateTabBadge(id, count) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = count;
+    }
+
+    _autoSwitchTab(matchedLen = 0, unmatchedLen = 0) {
+        const activeBtn = document.querySelector('.notification-tab-btn.active');
+        if (!activeBtn) return;
+
+        const currentTarget = activeBtn.getAttribute('data-target');
+        const manualLen = (window.manuelPdfTransactionManager?.uploadedFiles || [])
+            .filter(f => f.status === 'pending' && (!this.shouldFilterToMine() || this.isAssignedToMe(f))).length;
+
+        if (currentTarget === 'etebs-matched-tab' && matchedLen === 0) {
+            if (unmatchedLen > 0) this.switchNotificationsTab('etebs-unmatched-tab');
+            else if (manualLen > 0) this.switchNotificationsTab('manual-uploaded-tab');
+        } else if (currentTarget === 'etebs-unmatched-tab' && unmatchedLen === 0) {
+            if (matchedLen > 0) this.switchNotificationsTab('etebs-matched-tab');
+            else if (manualLen > 0) this.switchNotificationsTab('manual-uploaded-tab');
+        }
     }
 
     _updateTabBadge(id, count) {
@@ -327,6 +501,26 @@ export class ETEBSManager {
         this.renderListItems(containerId, dataList.slice(0, 10), type);
     }
 
+    async reassignEtebsDoc(docId, newUserId) {
+        try {
+            const { error } = await supabase
+                .from('incoming_documents')
+                .update({ assigned_user_id: newUserId })
+                .eq('id', docId)
+                .eq('status', 'pending');
+
+            if (error) throw error;
+
+            const target = [...this.matchedDocs, ...this.unmatchedDocs].find(d => d.id === docId);
+            if (target) target.assigned_user_id = newUserId;
+
+            this.renderAllTabs();
+            showNotification('İndeksleme sorumlusu güncellendi.', 'success');
+        } catch (err) {
+            showNotification('Atama güncellenemedi: ' + err.message, 'error');
+        }
+    }
+
     renderListItems(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -343,15 +537,44 @@ export class ETEBSManager {
         container.querySelectorAll('.notification-action-btn').forEach(btn => {
             btn.addEventListener('click', (e) => this._handleItemAction(e, items));
         });
+
+        container.querySelectorAll('.etebs-assignee-select').forEach(sel => {
+            sel.addEventListener('change', (e) => {
+                const docId = e.target.getAttribute('data-id');
+                if (docId && e.target.value) {
+                    this.reassignEtebsDoc(docId, e.target.value);
+                }
+            });
+        });
     }
 
     _createItemHTML(doc, type) {
         const dateStr = doc.uploadedAt ? doc.uploadedAt.toLocaleDateString('tr-TR') : '-';
         const isManual = (doc.source === 'manual' || doc.source === 'MANUEL');
-        
-        const sourceBadge = isManual 
-            ? '<span class="badge badge-warning text-white mr-2" style="font-size:0.7em;">MANUEL</span>' 
+        const currentAssignee = doc.assigned_user_id || DEFAULT_INDEXER_UID;
+        const isMine = this.currentUser && currentAssignee === this.currentUser.id;
+
+        const sourceBadge = isManual
+            ? '<span class="badge badge-warning text-white mr-2" style="font-size:0.7em;">MANUEL</span>'
             : '<span class="badge badge-info mr-2" style="font-size:0.7em;">ETEBS</span>';
+
+        const myBadge = isMine
+            ? '<span class="badge badge-danger ml-2" style="font-size:0.72em;">Size Atandı</span>'
+            : '';
+
+        const optionsHtml = this.assignableUsers.map(u => {
+            const name = u.display_name || u.email;
+            return `<option value="${u.id}" ${u.id === currentAssignee ? 'selected' : ''}>${name}</option>`;
+        }).join('');
+
+        const assigneeSelectHtml = this.assignableUsers.length > 0 ? `
+            <div class="d-flex align-items-center mr-3">
+                <small class="text-muted mr-1 font-weight-bold">İndeksleyecek:</small>
+                <select class="form-control form-control-sm etebs-assignee-select" data-id="${doc.id}"
+                        style="width: auto; min-width: 160px; height: 32px; padding: 2px 8px; font-size: 0.82rem;">
+                    ${optionsHtml}
+                </select>
+            </div>` : '';
 
         let statusHtml = '';
         let actionBtn = '';
@@ -369,23 +592,25 @@ export class ETEBSManager {
         }
 
         return `
-            <div class="pdf-list-item ${type} p-3 mb-2 bg-white rounded border shadow-sm" style="border-left: 4px solid ${type==='matched'?'#28a745':'#dc3545'} !important;">
+            <div class="pdf-list-item ${type} p-3 mb-2 bg-white rounded border shadow-sm" style="border-left: 4px solid ${type === 'matched' ? '#28a745' : '#dc3545'} !important;">
                 <div class="d-flex align-items-center w-100">
                     <div class="pdf-icon mr-3">
                         <i class="fas fa-file-pdf fa-2x text-danger"></i>
                     </div>
-                    <div style="flex:1">
-                        <div class="mb-1 d-flex align-items-center">
-                            ${sourceBadge} 
+                    <div style="flex:1; min-width:0;">
+                        <div class="mb-1 d-flex align-items-center flex-wrap">
+                            ${sourceBadge}
                             <strong class="text-dark">${doc.fileName || doc.belgeAciklamasi || 'İsimsiz Belge'}</strong>
+                            ${myBadge}
                         </div>
                         <div class="small text-muted">
-                            <i class="far fa-calendar-alt"></i> ${dateStr} • 
-                            <strong>Evrak No:</strong> ${doc.evrakNo || '-'} • 
+                            <i class="far fa-calendar-alt"></i> ${dateStr} •
+                            <strong>Evrak No:</strong> ${doc.evrakNo || '-'} •
                             <strong>Dosya:</strong> ${doc.dosyaNo || '-'}
                         </div>
                         <div class="small mt-1">${statusHtml}</div>
                     </div>
+                    ${assigneeSelectHtml}
                     <div class="ml-2 d-flex flex-column align-items-end">
                         <button class="btn btn-success btn-sm notification-action-btn mb-1" data-action="show" data-id="${doc.id}" title="Görüntüle">
                             <i class="fas fa-eye"></i>

@@ -22,6 +22,7 @@ let pagination;
 let monitoringPagination;
 let selectedMonitoredTrademarkId = null;
 let similarityFilter = 'all';
+let manualScopeTab = 'domestic'; // 'domestic' | 'international' | 'all'
 let manualSelectedFile = null;
 let draftBulletinRecordId = null;
 let manualSaveInProgress = false;
@@ -734,7 +735,16 @@ const createResultRow = (hit, rowIndex) => {
             ${isManualList ? `<button class="btn btn-sm btn-success ml-1 individual-report-btn" data-result-id="${hit.id || hit.applicationNo}" title="Sadece bu kayıt için İş Oluştur ve Raporla"><i class="fas fa-paper-plane"></i></button>` : ''}
         </td>
         <td style="text-align: left; color: #6c757d; font-size: 0.95em; font-weight: 500;">${searchedMarkName}</td>
-        <td style="text-align: left;"><strong>${highlightedMarkName}</strong>${isManualList && hit.manualSourceLabel ? `<small class="d-block text-muted">Kaynak: ${escapeExpertHtml(hit.manualSourceLabel)}</small>` : ''}</td>
+        <td style="text-align: left;">
+            <strong>${highlightedMarkName}</strong>
+            ${isManualList ? `
+                <div class="mt-1">
+                    ${resolveHitScope(hit) === 'international'
+                        ? '<span class="badge badge-info mr-1" style="font-size:0.72em;"><i class="fas fa-globe mr-1"></i>Yurtdışı</span>'
+                        : '<span class="badge badge-primary mr-1" style="font-size:0.72em;"><i class="fas fa-flag mr-1"></i>Yurtiçi</span>'}
+                    ${hit.manualSourceLabel ? `<small class="text-muted">Kaynak: ${escapeExpertHtml(hit.manualSourceLabel)}</small>` : (hit.bulletinId ? '<small class="text-muted">Kaynak: TÜRKPATENT</small>' : '')}
+                </div>` : ''}
+        </td>
         <td class="trademark-image-cell lazy-load-container" data-hit-data="${minimalHitData}"><div class="tm-img-box tm-img-box-lg"><div class="tm-placeholder"><i class="fas fa-spinner fa-spin text-muted"></i></div></div></td>
         <td>${holders}</td>
         <td>${niceClassHtml}</td>
@@ -755,10 +765,14 @@ const renderCurrentPageOfResults = () => {
     
     resultsTableBody.innerHTML = '';
     const manualSearch = document.getElementById('manualHitSearch');
+    const manualTabsBox = document.getElementById('manualScopeTabsContainer');
     const manualList = document.getElementById('bulletinSelect').value === MANUAL_COLLECTION_ID;
     manualSearch.hidden = !manualList;
+    if (manualTabsBox) manualTabsBox.style.display = manualList ? 'flex' : 'none';
+
     const visibleMonitoredIds = new Set(filteredMonitoringTrademarks.map(tm => String(tm.id)));
     let filteredResults = allSimilarResults.filter(r => visibleMonitoredIds.has(String(r.monitoredTrademarkId)));
+
     if (manualList && manualSearch.value.trim()) {
         const query = manualSearch.value.trim().toLocaleLowerCase('tr');
         filteredResults = filteredResults.filter(hit => [hit.markName, hit.applicationNo, hit.manualSourceLabel]
@@ -767,6 +781,38 @@ const renderCurrentPageOfResults = () => {
     if (selectedMonitoredTrademarkId) filteredResults = filteredResults.filter(r => String(r.monitoredTrademarkId) === String(selectedMonitoredTrademarkId));
     if (similarityFilter === 'similar') filteredResults = filteredResults.filter(r => r.isSimilar === true);
     else if (similarityFilter === 'not-similar') filteredResults = filteredResults.filter(r => r.isSimilar !== true);
+
+    // Manuel listedeyken Yurtiçi / Yurtdışı sekme sayaçlarını hesapla ve aktif sekmeye göre süz
+    if (manualList) {
+        let domCnt = 0;
+        let intlCnt = 0;
+        filteredResults.forEach(hit => {
+            if (resolveHitScope(hit) === 'international') intlCnt++;
+            else domCnt++;
+        });
+
+        const domEl = document.getElementById('manualDomesticCount');
+        const intlEl = document.getElementById('manualInternationalCount');
+        const allEl = document.getElementById('manualAllCount');
+        if (domEl) domEl.textContent = domCnt;
+        if (intlEl) intlEl.textContent = intlCnt;
+        if (allEl) allEl.textContent = domCnt + intlCnt;
+
+        // Eğer aktif sekmede hiç kayıt yoksa ve diğer sekmede varsa ilk yüklemede dolu sekmeye geç
+        if (manualScopeTab === 'domestic' && domCnt === 0 && intlCnt > 0 && !manualTabsBox?.dataset.userClicked) {
+            manualScopeTab = 'international';
+        } else if (manualScopeTab === 'international' && intlCnt === 0 && domCnt > 0 && !manualTabsBox?.dataset.userClicked) {
+            manualScopeTab = 'domestic';
+        }
+
+        document.querySelectorAll('#manualScopeTabsContainer [data-manual-scope]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.manualScope === manualScopeTab);
+        });
+
+        if (manualScopeTab !== 'all') {
+            filteredResults = filteredResults.filter(hit => resolveHitScope(hit) === manualScopeTab);
+        }
+    }
 
     updateFilterInfo(filteredResults.length);
     pagination.update(filteredResults.length);
@@ -819,7 +865,8 @@ const renderCurrentPageOfResults = () => {
         const niceClassesHtml = `<span style="${commonBadgeStyle} background: #f8fafc; border: 1px solid #e2e8f0; color: #475569;" title="Nice Sınıfları"><i class="fas fa-tags" style="font-size: 11px; color: #94a3b8;"></i>${classesStr}</span>`;
 
         // 3. Sonuç Sayısı Rozeti
-        const resultsCountHtml = `<span style="${commonBadgeStyle} background: #fefce8; border: 1px solid #fef08a; color: #854d0e;"><i class="fas fa-list-ul" style="font-size: 11px; opacity: 0.7;"></i>${getTotalCountForMonitoredId(group.key)} Sonuç</span>`;
+        const groupTotalInCurrentScope = filteredResults.filter(r => String(r.monitoredTrademarkId) === String(group.key)).length;
+        const resultsCountHtml = `<span style="${commonBadgeStyle} background: #fefce8; border: 1px solid #fef08a; color: #854d0e;"><i class="fas fa-list-ul" style="font-size: 11px; opacity: 0.7;"></i>${groupTotalInCurrentScope} Sonuç</span>`;
 
         // 4. Kapsayıcı: Marka Adı 16px, Sahip Adı 14px yapıldı
         groupHeaderRow.innerHTML = `
@@ -1148,12 +1195,23 @@ const escapeExpertHtml = (value) => String(value ?? '').replace(/[&<>"']/g, ch =
 }[ch]));
 
 const BULLETIN_RECORD_COLUMNS = 'id, application_number, application_date, brand_name, nice_classes, holders, image_url, bulletin_id';
-const MONITORING_RESULT_COLUMNS = 'id, bulletin_record_id, monitored_trademark_id, similarity_score, is_similar, success_chance, note, source';
+const MONITORING_RESULT_COLUMNS = 'id, bulletin_record_id, monitored_trademark_id, monitoring_type, similarity_score, is_similar, success_chance, note, source';
+
+const resolveHitScope = (hit) => {
+    if (hit.monitoringType === 'international' || hit.monitoringType === 'domestic') {
+        return hit.monitoringType;
+    }
+    const tm = monitoringTrademarks.find(t => String(t.id) === String(hit.monitoredTrademarkId));
+    if (tm?.type === 'international') return 'international';
+    if (tm?.type === 'domestic') return 'domestic';
+    return hit.bulletinId ? 'domestic' : 'international';
+};
 
 const toStoredMonitoringResult = (row, bulletinRecord) => ({
     id: row.id,
     objectID: row.id,
     monitoredTrademarkId: row.monitored_trademark_id,
+    monitoringType: row.monitoring_type || null,
     markName: bulletinRecord.brand_name,
     applicationNo: bulletinRecord.application_number,
     applicationDate: bulletinRecord.application_date,
@@ -2496,15 +2554,20 @@ const handleReportGeneration = async (event, options = {}) => {
             filteredResults = allSimilarResults.filter(r => (String(r.id) === String(singleResultId) || String(r.objectID) === String(singleResultId)) && r.isSimilar === true);
         } 
         else if (isGlobal) {
-            // Önce tüm "Benzer" değerlendirmelerini al. Eksik alanlı kayıtları
-            // sessizce atmak müvekkile eksik rapor gönderilmesine yol açıyordu.
-            filteredResults = allSimilarResults.filter(r => r.isSimilar === true);
+            filteredResults = allSimilarResults.filter(r =>
+                r.isSimilar === true &&
+                (bulletinKey !== MANUAL_COLLECTION_ID || manualScopeTab === 'all' || resolveHitScope(r) === manualScopeTab)
+            );
         } else {
             const ownerMonitoredIds = monitoringTrademarks
                 .filter(tm => tm.ownerInfo && tm.ownerInfo.id === ownerId)
                 .map(tm => tm.id);
-                
-            filteredResults = allSimilarResults.filter(r => ownerMonitoredIds.includes(r.monitoredTrademarkId) && r.isSimilar === true);
+
+            filteredResults = allSimilarResults.filter(r =>
+                ownerMonitoredIds.includes(r.monitoredTrademarkId) &&
+                r.isSimilar === true &&
+                (bulletinKey !== MANUAL_COLLECTION_ID || manualScopeTab === 'all' || resolveHitScope(r) === manualScopeTab)
+            );
         }
 
         if (filteredResults.length === 0) {
@@ -3165,6 +3228,9 @@ const saveManualResultEntry = async () => {
         showNotification('Manuel eşleşme kaydedildi. Yurt dışı / serbest kayıtlar listesi açılıyor.', 'success');
         addGlobalOptionToBulletinSelect();
         document.getElementById('bulletinSelect').value = MANUAL_COLLECTION_ID;
+        manualScopeTab = monitoringType; // Eklenen kayıt Yurtiçi ise Yurtiçi, Yurtdışı ise Yurtdışı sekmesini aç
+        const tabsBox = document.getElementById('manualScopeTabsContainer');
+        if (tabsBox) tabsBox.dataset.userClicked = '1';
         for (const id of ['ownerSearch', 'niceClassSearch', 'brandNameSearch', 'appNoSearch']) {
             document.getElementById(id).value = '';
         }
@@ -3339,11 +3405,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     researchBtn?.addEventListener('click', performResearch);
     bulletinSelect?.addEventListener('change', () => {
         document.getElementById('manualHitSearch').value = '';
+        const tb = document.getElementById('manualScopeTabsContainer');
+        if (tb) delete tb.dataset.userClicked;
         checkCacheAndToggleButtonStates();
     });
     document.getElementById('manualHitSearch').addEventListener('input', () => {
         pagination?.goToPage(1);
         renderCurrentPageOfResults();
+    });
+
+    document.querySelectorAll('#manualScopeTabsContainer [data-manual-scope]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            manualScopeTab = btn.dataset.manualScope || 'domestic';
+            const tabsBox = document.getElementById('manualScopeTabsContainer');
+            if (tabsBox) tabsBox.dataset.userClicked = '1';
+            pagination?.goToPage(1);
+            renderCurrentPageOfResults();
+        });
     });
     // Tarayıcı önceki seçimi geri yüklediyse event tetiklenmeyebilir.
     if (bulletinSelect?.value) checkCacheAndToggleButtonStates();

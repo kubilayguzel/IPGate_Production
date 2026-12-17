@@ -866,7 +866,7 @@ export class FinancialReconciliationReport {
             .sort((a, b) => {
                 const ia = CURRENCY_ORDER.indexOf(a);
                 const ib = CURRENCY_ORDER.indexOf(b);
-                return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
             });
 
         const summaryRowsHtml = currencies.map((cur) => {
@@ -879,10 +879,18 @@ export class FinancialReconciliationReport {
                     <td style="padding: 8px 10px; border-bottom: 1px solid #ddd; text-align: right; color: #666; font-size: 12px;">${escapeHtml(formatAmount(invTot, cur))}</td>
                     <td style="padding: 8px 10px; border-bottom: 1px solid #ddd; text-align: right; color: #666; font-size: 12px;">${escapeHtml(formatAmount(paidTot, cur))}</td>
                     <td style="padding: 8px 10px; border-bottom: 1px solid #ddd; text-align: right; color: #1e3c72; font-size: 12.5px; font-weight: bold;">${escapeHtml(formatAmount(openTot, cur))}</td>
-                    <td style="padding: 8px 10px; border-bottom: 1px solid #ddd; text-align: center; color: #333; font-size: 12px; font-weight: bold;">BORÇ (B)</td>
+                    <td style="padding: 8px 10px; border-bottom: 1px solid #ddd; text-align: center; color: #333; font-size: 12px; font-weight: bold;">BORÇ</td>
                 </tr>
             `;
         }).join('');
+
+        // Toplam Mutabakat Bakiyesi için dövizleri alt alta sırala
+        const stackedTotalCurrenciesHtml = (currencies.length > 0 ? currencies : ['TRY'])
+            .map((cur) => {
+                const amt = clientGroup.totalOpenMap[cur] || 0;
+                return `<div style="line-height: 1.5; white-space: nowrap;">${escapeHtml(formatAmount(amt, cur))}</div>`;
+            })
+            .join('');
 
         const taxLine = [
             person.tax_office ? `${escapeHtml(person.tax_office)} V.D.` : null,
@@ -896,8 +904,8 @@ export class FinancialReconciliationReport {
             : '';
 
         return `
-            <div class="fin-rec-pdf-root" style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background: white; width: 794px; margin: 0 auto; padding: 26px 42px 22px 42px; box-sizing: border-box; color: #333;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 22px;">
+            <div class="fin-rec-pdf-root" style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background: white; width: 794px; margin: 0 auto; padding: 22px 42px 18px 42px; box-sizing: border-box; color: #333;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px;">
                     <div style="width: 56%;">
                         ${logoHtml}
                         ${companyHeaderHtml}
@@ -921,7 +929,7 @@ export class FinancialReconciliationReport {
                     </div>
                 </div>
 
-                <div style="margin-bottom: 18px; width: 75%;">
+                <div style="margin-bottom: 14px; width: 75%;">
                     <p style="margin: 0 0 3px 0; color: #666; font-size: 12px;">Sayın,</p>
                     <p style="margin: 0 0 3px 0; color: #333; font-size: 14px; font-weight: bold;">${escapeHtml(clientGroup.clientName)}</p>
                     ${person.address ? `<p style="margin: 0 0 2px 0; line-height: 1.4; color: #666; font-size: 12px;">${escapeHtml(person.address)}</p>` : ''}
@@ -929,17 +937,17 @@ export class FinancialReconciliationReport {
                     ${taxLine ? `<p style="margin: 2px 0 0 0; color: #666; font-size: 12px;">${taxLine}</p>` : ''}
                 </div>
 
-                <div style="background-color: #f9f9f9; padding: 11px 14px; margin-bottom: 18px; border-left: 4px solid #1e3c72; line-height: 1.55; color: #555; font-size: 12px;">
-                    Şirketimiz nezdindeki cari hesap kayıtlarınıza göre, <strong>${escapeHtml(asOfTR)}</strong> tarihi itibarıyla firmanıza ait bakiye toplamı aşağıda bilgilerinize sunulmuştur.${appendixSentenceHtml}<br>
-                    Mutabık olup olmadığınızı aşağıdaki onay bölümünü doldurarak kaşe ve imzalı şekilde tarafımıza bildirmenizi rica ederiz.
+                <div style="background-color: #f9f9f9; padding: 10px 14px; margin-bottom: 14px; border-left: 4px solid #1e3c72; line-height: 1.5; color: #555; font-size: 12px;">
+                    Şirketimiz nezdinde tutulan cari hesap kayıtlarına göre, <strong>${escapeHtml(asOfTR)}</strong> tarihi itibarıyla firmanıza ait cari hesap bakiyesi aşağıda bilgilerinize sunulmuştur.${appendixSentenceHtml}<br>
+                    Belirtilen bakiye ile mutabık olup olmadığınızı aşağıdaki mutabakat onay bölümünü doldurarak, kaşeli ve imzalı şekilde tarafımıza iletmenizi rica ederiz.
                 </div>
 
-                <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
                     <thead>
                         <tr>
                             <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: left; color: #333; font-size: 12px; font-weight: bold;">Döviz Cinsi</th>
-                            <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: right; color: #333; font-size: 12px; font-weight: bold;">Fatura Toplamı</th>
-                            <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: right; color: #333; font-size: 12px; font-weight: bold;">Ödenen Tutar</th>
+                            <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: right; color: #333; font-size: 12px; font-weight: bold;">Borç Toplamı</th>
+                            <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: right; color: #333; font-size: 12px; font-weight: bold;">Alacak Toplamı</th>
                             <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: right; color: #333; font-size: 12px; font-weight: bold;">Mutabakat Bakiyesi (${escapeHtml(asOfTR)})</th>
                             <th style="background-color: #f4f4f4; padding: 8px 10px; border-bottom: 2px solid #ddd; border-top: 2px solid #ddd; text-align: center; color: #333; font-size: 12px; font-weight: bold;">Bakiye Yönü</th>
                         </tr>
@@ -949,34 +957,40 @@ export class FinancialReconciliationReport {
                     </tbody>
                 </table>
 
-                <div style="display: flex; justify-content: flex-end; margin-bottom: 18px;">
-                    <table style="width: 52%; border-collapse: collapse;">
-                        <tr>
-                            <td style="padding: 8px 10px; color: #333; font-size: 12.5px; font-weight: bold; border-top: 2px solid #333; background:#f8fafd;">TOPLAM MUTABAKAT BAKİYESİ</td>
-                            <td style="padding: 8px 10px; color: #1e3c72; font-size: 13.5px; font-weight: bold; border-top: 2px solid #333; text-align: right; background:#f8fafd;">${escapeHtml(formatCurrencyMap(clientGroup.totalOpenMap))}</td>
-                        </tr>
-                    </table>
-                </div>
+                <!-- Tam Satıra Yayılmış ve Dövizleri Alt Alta Sıralayan Toplam Mutabakat Bakiyesi -->
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 14px; page-break-inside: avoid;">
+                    <tr>
+                        <td style="padding: 9px 12px; color: #333; font-size: 12.5px; font-weight: bold; border-top: 2px solid #1e3c72; border-bottom: 1px solid #dce4f2; background: #f8fafd; vertical-align: middle;">
+                            TOPLAM MUTABAKAT BAKİYESİ
+                        </td>
+                        <td style="padding: 9px 12px; color: #1e3c72; font-size: 13.5px; font-weight: bold; border-top: 2px solid #1e3c72; border-bottom: 1px solid #dce4f2; text-align: right; background: #f8fafd; vertical-align: middle;">
+                            ${stackedTotalCurrenciesHtml}
+                        </td>
+                    </tr>
+                </table>
 
-                <!-- Mutabakat Yanıt / İmza Kutusu (Kompakt Yükseklik) -->
-                <div style="border: 1px solid #d6dce5; border-radius: 4px; padding: 13px 16px; margin-bottom: 12px; background: #fcfdff; page-break-inside: avoid;">
-                    <p style="margin: 0 0 8px 0; color: #1e3c72; font-size: 12px; font-weight: bold; letter-spacing: 0.5px;">MUTABAKAT ONAY BEYANI</p>
-                    <p style="margin: 0 0 11px 0; color: #555; font-size: 11.5px;">
+                <!-- Mutabakat Yanıt / İmza Kutusu -->
+                <div style="border: 1px solid #d6dce5; border-radius: 4px; padding: 12px 16px; margin-bottom: 10px; background: #fcfdff; page-break-inside: avoid;">
+                    <p style="margin: 0 0 7px 0; color: #1e3c72; font-size: 12px; font-weight: bold; letter-spacing: 0.5px;">MUTABAKAT ONAY BEYANI</p>
+                    <p style="margin: 0 0 10px 0; color: #555; font-size: 11.5px;">
                         Yukarıda belirtilen <strong>${escapeHtml(asOfTR)}</strong> tarihi itibarıyla toplam <strong>${escapeHtml(formatCurrencyMap(clientGroup.totalOpenMap))}</strong> borç bakiyesi konusunda;
                     </p>
-                    <div style="display: flex; gap: 36px; margin-bottom: 12px; font-size: 12px; color: #333; font-weight: bold;">
+                    <div style="display: flex; gap: 36px; margin-bottom: 8px; font-size: 12px; color: #333; font-weight: bold;">
                         <div><span style="display:inline-block;width:13px;height:13px;border:1.5px solid #333;vertical-align:middle;margin-right:7px;"></span> MUTABIKIZ</div>
                         <div><span style="display:inline-block;width:13px;height:13px;border:1.5px solid #333;vertical-align:middle;margin-right:7px;"></span> MUTABIK DEĞİLİZ (Fark / Hesap Ekstresi Ektedir)</div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; gap: 24px; padding-top: 9px; border-top: 1px dashed #ddd;">
-                        <div style="width: 48%; font-size: 11px; color: #666; line-height: 1.65;">
+                    <p style="margin: 0 0 9px 0; color: #555; font-size: 11px; line-height: 1.45;">
+                        Mutabık olunmaması halinde, mutabakat farkının tespit edilebilmesi için ilgili cari hesap ekstrenizi tarafımıza iletmenizi rica ederiz.
+                    </p>
+                    <div style="display: flex; justify-content: space-between; gap: 24px; padding-top: 8px; border-top: 1px dashed #ddd;">
+                        <div style="width: 48%; font-size: 11px; color: #666; line-height: 1.6;">
                             <div><strong style="color:#333;">Not / Açıklama:</strong> .................................................................</div>
                             <div>.............................................................................................</div>
                         </div>
-                        <div style="width: 48%; font-size: 11px; color: #666; line-height: 1.65;">
+                        <div style="width: 48%; font-size: 11px; color: #666; line-height: 1.6;">
                             <div><strong style="color:#333;">Yetkili Adı Soyadı:</strong> .....................................................</div>
                             <div><strong style="color:#333;">Tarih / Kaşe / İmza:</strong></div>
-                            <div style="height: 24px;"></div>
+                            <div style="height: 22px;"></div>
                         </div>
                     </div>
                 </div>

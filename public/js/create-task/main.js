@@ -1231,7 +1231,16 @@ class CreateTaskController {
         const parents = (record.transactions || []).filter(t => parentTypes.includes(String(t.type)));
         
         if (parents.length > 1) {
-            const enrichedParents = parents.map(p => ({ ...p, transactionTypeName: this.getTransactionTypeName(p.type) }));
+            const enrichedParents = parents.map(p => {
+                const ownerPerson = p.taskOwnerId
+                    ? (this.state.allPersons || []).find(per => String(per.id) === String(p.taskOwnerId))
+                    : null;
+                return {
+                    ...p,
+                    transactionTypeName: this.getTransactionTypeName(p.type),
+                    taskOwnerName: ownerPerson?.name || p.opposition_owner || '-'
+                };
+            });
             const modalTitle = currentTaskTypeId === '37' ? 'Belgenin Ekleneceği İtirazı Seçin' : 'Geri Çekilecek İşlemi Seçin';
             this.uiManager.showParentSelectionModal(enrichedParents, modalTitle);
         } else if (parents.length === 1) {

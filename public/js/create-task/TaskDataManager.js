@@ -327,20 +327,47 @@ export class TaskDataManager {
                 .select('*')
                 .eq('ip_record_id', String(recordId))
                 .order('created_at', { ascending: false });
-                
-            if (error) throw error;
 
-            const mappedData = data.map(t => ({
+            if (error) throw error;
+            const rows = data || [];
+
+            const txIds = rows.map(r => String(r.id)).filter(Boolean);
+            const directTaskIds = rows.map(r => r.task_id ? String(r.task_id) : null).filter(Boolean);
+            const ownerByTxId = new Map();
+            const ownerByTaskId = new Map();
+
+            if (txIds.length > 0) {
+                const [byTxRes, byIdRes] = await Promise.all([
+                    supabase.from('tasks').select('id, transaction_id, task_owner_id').in('transaction_id', txIds),
+                    directTaskIds.length > 0
+                        ? supabase.from('tasks').select('id, task_owner_id').in('id', directTaskIds)
+                        : Promise.resolve({ data: [] })
+                ]);
+
+                (byTxRes.data || []).forEach(tk => {
+                    if (tk.transaction_id && tk.task_owner_id && !ownerByTxId.has(String(tk.transaction_id))) {
+                        ownerByTxId.set(String(tk.transaction_id), String(tk.task_owner_id));
+                    }
+                });
+                (byIdRes.data || []).forEach(tk => {
+                    if (tk.id && tk.task_owner_id) {
+                        ownerByTaskId.set(String(tk.id), String(tk.task_owner_id));
+                    }
+                });
+            }
+
+            const mappedData = rows.map(t => ({
                 id: t.id,
                 ...t,
                 type: String(t.transaction_type_id || ''),
                 transactionTypeName: t.description || 'İşlem',
-                timestamp: t.transaction_date || t.created_at
+                timestamp: t.transaction_date || t.created_at,
+                taskOwnerId: ownerByTxId.get(String(t.id)) || (t.task_id ? ownerByTaskId.get(String(t.task_id)) : null) || null
             }));
 
             return { success: true, data: mappedData };
-        } catch (error) { 
-            return { success: false, error: error }; 
+        } catch (error) {
+            return { success: false, error: error };
         }
     }
 }

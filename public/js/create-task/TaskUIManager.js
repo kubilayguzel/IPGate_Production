@@ -928,8 +928,9 @@ export class TaskUIManager {
             
             li.innerHTML = `
                 <div>
-                    <h6 class="mb-0 font-weight-bold text-primary" style="font-size: 1.05rem;">${tx.transactionTypeName || tx.type || 'İşlem'}</h6>
-                    <small class="text-muted" style="font-size: 0.8rem;">Ref: ${tx.id.substring(0,6)}...</small>
+                    <h6 class="mb-1 font-weight-bold text-primary" style="font-size: 1.05rem;">${tx.transactionTypeName || tx.type || 'İşlem'}</h6>
+                    <div class="font-weight-bold text-dark" style="font-size: 0.9rem;">${tx.taskOwnerName || '-'}</div>
+                    <small class="text-muted" style="font-size: 0.78rem;">Ref: ${tx.id.substring(0,6)}...</small>
                 </div>
                 <div class="text-right">
                     <span class="badge badge-light border p-2 px-3 text-dark" style="font-size: 0.9rem; border-radius: 8px;"><i class="far fa-calendar-alt text-primary mr-1"></i> ${dateDisplay}</span>

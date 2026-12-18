@@ -294,7 +294,97 @@ serve(async (req: Request) => {
     }
 
     // Eğer boyutu aştığı için linke dönüşen dosyalar varsa, HTML gövdesinin en altına şık bir kutuyla ekle
-    let finalBodyHtml = notification.body;
+    let finalBodyHtml = notification.body || "";
+
+    // 🔥 OUTLOOK GÖRSEL ENGELİ ÇÖZÜMÜ: Marka görselini indirip CID (inline) olarak maile göm
+    const supabaseUrlBase = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
+    const imgTagRegex = /<img\b[^>]*\bsrc=["']([^"']*)["'][^>]*>/gi;
+    const imgMatches = [...finalBodyHtml.matchAll(imgTagRegex)];
+    let cidCounter = 0;
+
+    for (const match of imgMatches) {
+        const fullImgTag = match[0];
+        let rawSrc = (match[1] || '').trim();
+
+        // 1) Görsel adresi boşsa veya geçersiz placeholder ise Outlook'ta kırık ikon çıkmaması için etiketi kaldır
+        if (!rawSrc || rawSrc === '-' || rawSrc === 'null' || rawSrc === 'undefined' || rawSrc.includes('via.placeholder.com')) {
+            finalBodyHtml = finalBodyHtml.replace(fullImgTag, '');
+            continue;
+        }
+
+        // Data URI (base64) ise CID'e çevir (Outlook data:image/... URI'lerini de engeller)
+        if (rawSrc.startsWith('data:image/')) {
+            try {
+                const mimeMatch = rawSrc.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+                if (mimeMatch) {
+                    const contentType = mimeMatch[1];
+                    const ext = contentType.split('/')[1]?.split('+')[0] || 'png';
+                    const binaryStr = atob(mimeMatch[2]);
+                    const bytes = new Uint8Array(binaryStr.length);
+                    for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+
+                    const cid = `evrekamark_${++cidCounter}@ipgate.local`;
+                    finalAttachments.push({
+                        filename: `marka_ornegi_${cidCounter}.${ext}`,
+                        content: bytes,
+                        cid,
+                        contentType,
+                        contentDisposition: 'inline'
+                    });
+                    const updatedTag = fullImgTag.replace(match[1], `cid:${cid}`);
+                    finalBodyHtml = finalBodyHtml.replace(fullImgTag, updatedTag);
+                }
+            } catch (e) {
+                console.warn('⚠️ Base64 görsel CID dönüşümü başarısız:', e);
+            }
+            continue;
+        }
+
+        // 2) Göreli (relative) Supabase Storage yolu ise tam public URL'ye tamamla
+        if (!rawSrc.startsWith('http://') && !rawSrc.startsWith('https://') && !rawSrc.startsWith('cid:')) {
+            const cleanPath = rawSrc.replace(/^\/+/, '').replace(/^brand_images\//, '');
+            if (supabaseUrlBase && cleanPath) {
+                rawSrc = `${supabaseUrlBase}/storage/v1/object/public/brand_images/${cleanPath}`;
+            }
+        }
+
+        // 3) Görseli indir ve CID inline attachment olarak ekle
+        if (rawSrc.startsWith('http://') || rawSrc.startsWith('https://')) {
+            try {
+                const imgResp = await fetch(rawSrc);
+                if (!imgResp.ok) throw new Error(`HTTP ${imgResp.status}`);
+
+                const contentType = imgResp.headers.get('content-type') || 'image/png';
+                const imgBuffer = new Uint8Array(await imgResp.arrayBuffer());
+
+                // 2 MB altındaki marka görsellerini doğrudan CID olarak göm
+                if (imgBuffer.byteLength > 0 && imgBuffer.byteLength < 2 * 1024 * 1024) {
+                    const ext = contentType.includes('jpeg') || contentType.includes('jpg')
+                        ? 'jpg'
+                        : (contentType.includes('gif') ? 'gif' : 'png');
+                    const cid = `evrekamark_${++cidCounter}@ipgate.local`;
+
+                    finalAttachments.push({
+                        filename: `marka_ornegi_${cidCounter}.${ext}`,
+                        content: imgBuffer,
+                        cid,
+                        contentType,
+                        contentDisposition: 'inline'
+                    });
+
+                    const updatedTag = fullImgTag.replace(match[1], `cid:${cid}`);
+                    finalBodyHtml = finalBodyHtml.replace(fullImgTag, updatedTag);
+                }
+            } catch (imgErr) {
+                console.warn(`⚠️ Marka görseli indirilemedi (${rawSrc}), kırık ikon önleniyor:`, imgErr);
+                finalBodyHtml = finalBodyHtml.replace(fullImgTag, '');
+            }
+        }
+    }
+
+    // Görsel kaldırıldıysa sol tarafta boş kalan 160px'lik <td> hücresini de temizle ki metin sola düzgün hizalansın
+    finalBodyHtml = finalBodyHtml.replace(/<td\b[^>]*width=["']?160["']?[^>]*>\s*<\/td>/gi, '');
+
     if (extraLinksHtml !== "") {
         finalBodyHtml += `
             <br><hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">

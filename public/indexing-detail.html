@@ -358,6 +358,41 @@
                                     </div>
                                 </div>
 
+                                <div id="multiOppositionDecisionSection" style="display: none; background: #f0f7ff; padding: 1.15rem; border-radius: var(--card-radius); border: 1px solid #b8daff; margin-bottom: 1.5rem;">
+                                    <div class="d-flex justify-content-between align-items-center mb-2 border-bottom border-primary pb-2">
+                                        <h6 class="text-primary font-weight-bold mb-0" style="font-size: 0.85rem;">
+                                            <i class="fas fa-layer-group mr-1"></i> Tüm Açık Yayına İtirazlar İçin Karar Dağıtımı
+                                        </h6>
+                                        <span class="badge badge-primary" id="multiOppCountBadge">0 Açık İtiraz</span>
+                                    </div>
+                                    <p class="small text-muted mb-2" style="line-height: 1.4;">
+                                        Bu başvuruya ait birden fazla açık <strong>Yayına İtiraz</strong> bulundu. Kurumun tek karar yazısındaki sonuçları her bir itiraz sahibi için aşağıdan seçebilirsiniz. Kabul / Kısmen Kabul kararları için <strong>tek bir Yeniden İnceleme (19) işi</strong> oluşturulur.
+                                    </p>
+                                    <div id="multiOppositionDecisionList"></div>
+
+                                    <!-- Yalnızca 50 (Tam Kabul) yokken ve 2+ adet 51 (Kısmen Kabul) seçildiğinde açılan Zorunlu Kümülatif Akıbet Alanı -->
+                                    <div id="cumulativeOutcomeBox" style="display: none; background: #fff8e6; border: 1.5px solid #f59e0b; border-radius: 10px; padding: 0.9rem 1rem; margin-top: 0.85rem;">
+                                        <div class="font-weight-bold text-dark mb-1" style="font-size: 0.84rem;">
+                                            <i class="fas fa-exclamation-triangle text-warning mr-1"></i> Başvurunun Kümülatif Akıbeti (Zorunlu) <span class="text-danger">*</span>
+                                        </div>
+                                        <p class="small text-muted mb-2" style="line-height: 1.35; font-size: 0.78rem;">
+                                            Birden fazla <strong>Kısmen Kabul</strong> kararı seçildi. Kısmi retlerin birleşimi sonucunda başvurunun nihai durumunu belirtiniz:
+                                        </p>
+                                        <div class="custom-control custom-radio mb-2">
+                                            <input type="radio" id="cumOutcomePartial" name="cumulativeAppOutcome" value="51" class="custom-control-input">
+                                            <label class="custom-control-label small font-weight-bold text-dark" for="cumOutcomePartial" style="cursor:pointer;">
+                                                Geriye devam eden sınıf/emtia kaldı <span class="text-warning">(Kısmen Ret / Kısmen Devam)</span>
+                                            </label>
+                                        </div>
+                                        <div class="custom-control custom-radio">
+                                            <input type="radio" id="cumOutcomeTotal" name="cumulativeAppOutcome" value="50" class="custom-control-input">
+                                            <label class="custom-control-label small font-weight-bold text-dark" for="cumOutcomeTotal" style="cursor:pointer;">
+                                                Kısmi retler birleşerek tüm sınıfları kapsadı <span class="text-danger">(Başvuru Tümden Ret)</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div id="oppositionSection" style="display: none; background: #fffdf5; padding: 1.25rem; border-radius: var(--card-radius); border: 1px solid #ffeeba; margin-bottom: 1.5rem;">
                                     <h6 id="oppositionSectionHeading" class="text-warning font-weight-bold mb-3 border-bottom pb-2" style="font-size:0.85rem;">
                                         <i class="fas fa-gavel mr-1"></i> İtiraz Verileri

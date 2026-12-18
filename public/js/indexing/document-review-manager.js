@@ -781,6 +781,7 @@ export class DocumentReviewManager {
         if (allowedChildTypes.length > 0) {
             childSelect.disabled = false;
         }
+        this._syncMultiOppositionDecisionUI();
     }
 
     checkSpecialFields() {
@@ -810,6 +811,8 @@ export class DocumentReviewManager {
         if (proofOfUseSection) {
             proofOfUseSection.style.display = (childTypeId === '48') ? 'block' : 'none';
         }
+
+        this._syncMultiOppositionDecisionUI();
 
         const registrationSection = document.getElementById('registry-editor-section'); 
         if (registrationSection) {
@@ -879,6 +882,249 @@ export class DocumentReviewManager {
                     indexBtn.classList.add('btn-primary');
                 }
             }
+        }
+    }
+
+
+    _getOpenType20Parents() {
+        if (!this.matchedRecord || !Array.isArray(this.currentTransactions)) return [];
+        const ownerType = String(this.matchedRecord.recordOwnerType || this.matchedRecord.record_owner_type || 'self').toLowerCase().trim();
+        if (ownerType !== 'self') return [];
+
+        const decisionChildTypes = new Set(['50', '51', '52', '98', '21']);
+        const decidedParentIds = new Set(
+            this.currentTransactions
+                .filter(tx => {
+                    const h = String(tx.transaction_hierarchy || tx.transactionHierarchy || '').toLowerCase();
+                    const tId = String(tx.transaction_type_id || tx.type || '');
+                    return h === 'child' && tx.parent_id && decisionChildTypes.has(tId);
+                })
+                .map(tx => String(tx.parent_id))
+        );
+
+        return this.currentTransactions.filter(tx => {
+            const h = String(tx.transaction_hierarchy || tx.transactionHierarchy || 'parent').toLowerCase();
+            const tId = String(tx.transaction_type_id || tx.type || '');
+            return (h === 'parent' || !h) && tId === '20' && !decidedParentIds.has(String(tx.id));
+        });
+    }
+
+    _resolveOpponentLabelForParent(pTx, fallbackIdx = 1) {
+        if (!pTx) return `İtiraz Sahibi #${fallbackIdx}`;
+        const direct = pTx.opposition_owner || pTx.oppositionOwner;
+        if (direct && String(direct).trim()) return String(direct).trim();
+
+        const parentSelect = document.getElementById('parentTransactionSelect');
+        if (parentSelect) {
+            const opt = Array.from(parentSelect.options).find(o => String(o.value) === String(pTx.id));
+            if (opt && opt.textContent) {
+                const m = opt.textContent.match(/\[İtiraz Eden:\s*([^\]]+)\]/i);
+                if (m && m[1]) return m[1].trim();
+            }
+        }
+        return `İtiraz Sahibi #${fallbackIdx}`;
+    }
+
+    _updateCumulativeOutcomeVisibility() {
+        const cumBox = document.getElementById('cumulativeOutcomeBox');
+        const listEl = document.getElementById('multiOppositionDecisionList');
+        const section = document.getElementById('multiOppositionDecisionSection');
+        if (!cumBox || !listEl || !section || section.style.display === 'none') {
+            if (cumBox) cumBox.style.display = 'none';
+            return;
+        }
+
+        const parentSelect = document.getElementById('parentTransactionSelect');
+        const childSelect = document.getElementById('detectedType');
+        const primaryParentId = String(parentSelect?.value || '');
+        const primaryChildVal = String(childSelect?.value || '');
+
+        let count50 = 0;
+        let count51 = 0;
+
+        listEl.querySelectorAll('select.multi-opp-decision-select').forEach(sel => {
+            const pId = String(sel.dataset.parentId || '');
+            const val = pId === primaryParentId ? primaryChildVal : String(sel.value || '');
+            if (val === '50') count50++;
+            else if (val === '51') count51++;
+        });
+
+        // Kural: Tam kabul (50) YOKSA ve 2 veya daha fazla Kısmen Kabul (51) VARSA kümülatif akıbet belirsizdir -> sor
+        const isAmbiguousMultiPartial = (count50 === 0 && count51 >= 2);
+        if (isAmbiguousMultiPartial) {
+            cumBox.style.display = 'block';
+        } else {
+            cumBox.style.display = 'none';
+            document.querySelectorAll('input[name="cumulativeAppOutcome"]').forEach(r => { r.checked = false; });
+        }
+    }
+
+    _syncMultiOppositionDecisionUI() {
+        const section = document.getElementById('multiOppositionDecisionSection');
+        const listEl = document.getElementById('multiOppositionDecisionList');
+        const badgeEl = document.getElementById('multiOppCountBadge');
+        const cumBox = document.getElementById('cumulativeOutcomeBox');
+        if (!section || !listEl) return;
+
+        const ownerType = String(this.matchedRecord?.recordOwnerType || this.matchedRecord?.record_owner_type || 'self').toLowerCase().trim();
+        const parentSelect = document.getElementById('parentTransactionSelect');
+        const childSelect = document.getElementById('detectedType');
+        const selectedParentId = String(parentSelect?.value || '');
+        const selectedChildType = String(childSelect?.value || '');
+
+        const selectedParentTx = (this.currentTransactions || []).find(t => String(t.id) === selectedParentId);
+        const parentTypeId = String(selectedParentTx?.transaction_type_id || selectedParentTx?.type || '');
+        const isSelfPubOppDecision = ownerType === 'self' && parentTypeId === '20' && ['50', '51', '52', '98'].includes(selectedChildType);
+
+        if (!isSelfPubOppDecision) {
+            section.style.display = 'none';
+            listEl.innerHTML = '';
+            if (cumBox) cumBox.style.display = 'none';
+            return;
+        }
+
+        const openParents = this._getOpenType20Parents();
+        if (selectedParentTx && !openParents.some(p => String(p.id) === selectedParentId)) {
+            openParents.unshift(selectedParentTx);
+        }
+
+        if (openParents.length <= 1) {
+            section.style.display = 'none';
+            listEl.innerHTML = '';
+            if (cumBox) cumBox.style.display = 'none';
+            return;
+        }
+
+        section.style.display = 'block';
+        if (badgeEl) badgeEl.textContent = `${openParents.length} Açık İtiraz`;
+
+        const prevSelections = new Map();
+        listEl.querySelectorAll('select.multi-opp-decision-select').forEach(sel => {
+            prevSelections.set(String(sel.dataset.parentId), sel.value);
+        });
+
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+        listEl.innerHTML = openParents.map((pTx, idx) => {
+            const pId = String(pTx.id);
+            const isPrimary = pId === selectedParentId;
+            const oppOwner = this._resolveOpponentLabelForParent(pTx, idx + 1);
+            const rawDate = pTx.transaction_date || pTx.timestamp || pTx.created_at;
+            const dateStr = rawDate ? formatToTRDate(new Date(rawDate)) : '-';
+
+            const currentVal = isPrimary
+                ? selectedChildType
+                : (prevSelections.has(pId) ? prevSelections.get(pId) : selectedChildType);
+
+            return `
+                <div class="p-2 mb-2 bg-white rounded border shadow-sm ${isPrimary ? 'border-primary' : ''}">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <div class="small font-weight-bold text-dark text-truncate pr-2" title="${esc(oppOwner)}">
+                            <i class="fas fa-user-shield ${isPrimary ? 'text-primary' : 'text-secondary'} mr-1"></i>
+                            ${esc(oppOwner)}
+                            ${isPrimary ? '<span class="badge badge-primary ml-1" style="font-size:0.68rem;">Seçili Ana İşlem</span>' : ''}
+                        </div>
+                        <small class="text-muted flex-shrink-0">${esc(dateStr)}</small>
+                    </div>
+                    <select class="form-control form-control-sm multi-opp-decision-select"
+                            data-parent-id="${esc(pId)}"
+                            data-opponent="${esc(oppOwner)}"
+                            ${isPrimary ? 'disabled title="Seçili ana işlemin sonucu yukarıdaki Evrakın Türü alanından değiştirilir"' : ''}
+                            style="padding: 0.3rem 0.6rem; font-size: 0.82rem; font-weight: 600;">
+                        <option value="50" ${currentVal === '50' ? 'selected' : ''}>50 - Yayına İtiraz Kabul (Başvuru Tümden Ret)</option>
+                        <option value="51" ${currentVal === '51' ? 'selected' : ''}>51 - Yayına İtiraz Kısmen Kabul (Kısmen Ret)</option>
+                        <option value="52" ${currentVal === '52' ? 'selected' : ''}>52 - Yayına İtiraz Ret (Başvurumuz Lehine)</option>
+                        <option value="98" ${currentVal === '98' ? 'selected' : ''}>98 - Konusuz Kalma Kararı</option>
+                        ${!isPrimary ? `<option value="SKIP" ${currentVal === 'SKIP' ? 'selected' : ''}>— Bu Kararda Yer Almıyor (Açık Bırak) —</option>` : ''}
+                    </select>
+                </div>
+            `;
+        }).join('');
+
+        listEl.querySelectorAll('select.multi-opp-decision-select').forEach(sel => {
+            sel.addEventListener('change', () => this._updateCumulativeOutcomeVisibility());
+        });
+
+        this._updateCumulativeOutcomeVisibility();
+    }
+
+    _evaluateMultiOppositionDecisions(primaryParentTx, primaryChildTypeId) {
+        const listEl = document.getElementById('multiOppositionDecisionList');
+        const section = document.getElementById('multiOppositionDecisionSection');
+        if (!section || section.style.display === 'none' || !listEl) return null;
+
+        const selects = Array.from(listEl.querySelectorAll('select.multi-opp-decision-select'));
+        if (selects.length <= 1) return null;
+
+        const decisions = [];
+        for (const sel of selects) {
+            const pId = String(sel.dataset.parentId || '');
+            const isPrimary = pId === String(primaryParentTx?.id || '');
+            const val = isPrimary ? String(primaryChildTypeId) : String(sel.value || '');
+            if (!pId || val === 'SKIP') continue;
+
+            const txObj = (this.currentTransactions || []).find(t => String(t.id) === pId);
+            const opponent = sel.dataset.opponent || this._resolveOpponentLabelForParent(txObj);
+            decisions.push({
+                parentTxId: pId,
+                parentTx: txObj,
+                decisionTypeId: val,
+                opponentName: opponent
+            });
+        }
+
+        if (decisions.length <= 1) return null;
+
+        const count50 = decisions.filter(d => d.decisionTypeId === '50').length;
+        const count51 = decisions.filter(d => d.decisionTypeId === '51').length;
+        const count52 = decisions.filter(d => d.decisionTypeId === '52').length;
+
+        let cumulativeDecisionTypeId = null;
+
+        if (count50 >= 1) {
+            // 1. Kural: En az bir tam kabul varsa başvuru tümden reddedilmiştir (50)
+            cumulativeDecisionTypeId = '50';
+        } else if (count51 === 1) {
+            // 2. Kural: Tam kabul yok ve yalnızca 1 adet kısmen kabul varsa kümülatif sonuç kısmen kabul/kısmen rettir (51)
+            cumulativeDecisionTypeId = '51';
+        } else if (count51 >= 2) {
+            // 3. Kural: Tam kabul yok ancak birden fazla kısmen kabul varsa kullanıcının zorunlu seçimine bak
+            const checkedRadio = document.querySelector('input[name="cumulativeAppOutcome"]:checked');
+            if (!checkedRadio || !['50', '51'].includes(checkedRadio.value)) {
+                throw new Error('Birden fazla "Kısmen Kabul" kararı seçtiğiniz için lütfen "Başvurunun Kümülatif Akıbeti" alanından nihai durumu (Kısmen Devam veya Tümden Ret) işaretleyiniz.');
+            }
+            cumulativeDecisionTypeId = checkedRadio.value;
+        } else if (count52 >= 1) {
+            // 4. Kural: Hiç 50/51 yok ve en az bir 52 (Ret) varsa başvuru tüm sınıflarda devam eder (52)
+            cumulativeDecisionTypeId = '52';
+        } else {
+            // Tümü 98 (Konusuz Kalma)
+            cumulativeDecisionTypeId = '98';
+        }
+
+        return {
+            decisions,
+            cumulativeDecisionTypeId,
+            isAmbiguousResolved: (count50 === 0 && count51 >= 2)
+        };
+    }
+
+    async _findExistingActiveReconsiderationTask19(ipRecordId) {
+        if (!ipRecordId) return null;
+        try {
+            const { data, error } = await supabase
+                .from('tasks')
+                .select('id, status, transaction_id, official_due_date, details')
+                .eq('ip_record_id', String(ipRecordId))
+                .eq('task_type_id', '19')
+                .in('status', ['awaiting_client_approval', 'client_approval_opened', 'open', 'in-progress', 'pending'])
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (error) return null;
+            return data || null;
+        } catch (_) {
+            return null;
         }
     }
 
@@ -1196,6 +1442,8 @@ export class DocumentReviewManager {
             // ana işlem + self/third_party + child kombinasyonuna bağlıdır.
             // Bu üç kararın 68/self kuralları DB'de bulunmuyorsa güvenli biçimde DUR:
             // aksi halde 43'ün genel scalar'ı haksız Karara İtiraz işi oluşturabilir.
+            const multiEvalResult = this._evaluateMultiOppositionDecisions(parentTx, childTypeId);
+
             const selectedParentTypeId = String(parentTx?.transaction_type_id || parentTx?.type || '');
             const selectedOwnerType = String(this.matchedRecord.recordOwnerType || this.matchedRecord.record_owner_type || '').toLowerCase().trim();
             const cancellationDecisionContext = selectedParentTypeId === '68' && ['40', '43', '100'].includes(String(childTypeId));
@@ -1337,46 +1585,118 @@ export class DocumentReviewManager {
                 }
             }
 
-            // 🔥 2. MAİL MOTORUNA GİDECEK BİLGİ: Arayüzden seçilen asıl parent (Örn: 2) tipini buluyoruz.
+            // 🔥 2. ÇOKLU YAYINA İTİRAZ KARAR DAĞITIMI VE KÜMÜLATİF AKIBET MOTORU
             const selectedParentTx = this.currentTransactions.find(t => String(t.id) === String(parentTxId));
             const origParentTypeId = selectedParentTx ? (selectedParentTx.transaction_type_id || selectedParentTx.type) : null;
-            
-            let systemNote = notes || '';
-            if (origParentTypeId) {
-                // Notların arasına sadece sistemin okuyacağı bir etiket bırakıyoruz
-                systemNote += systemNote ? `\n[Kaynak İşlem: ${origParentTypeId}]` : `[Kaynak İşlem: ${origParentTypeId}]`;
-            }
 
-            const transactionData = {
-                type: childTypeId,
-                transactionHierarchy: 'child',
-                parentId: finalParentId,
-                description: childTypeObj.alias || childTypeObj.name,
-                date: deliveryDateStr ? new Date(deliveryDateStr).toISOString() : new Date().toISOString(),
-                taskId: typeof overrideTaskId !== 'undefined' ? overrideTaskId : null,
-                notes: systemNote, // 🔥 Arayüzdeki seçim Mail Motoru için not olarak eklendi!
-                ...(childTypeId === '99' ? { oppositionOwner: document.getElementById('oppositionOwnerInput')?.value.trim() || null } : {}),
-                documents: [{
-                    name: this.pdfData.fileName || 'Resmi Yazı.pdf',
-                    url: finalPdfUrl,
-                    documentDesignation: childTypeId === '99' ? 'İptal Talebi Bildirimi' : 'Resmi Yazı'
-                }]
+            const decisionLabels = {
+                '50': 'İtiraz Kabul',
+                '51': 'Kısmen Kabul',
+                '52': 'İtiraz Ret',
+                '98': 'Konusuz Kalma'
             };
+            const severityOrder = { '50': 1, '51': 2, '52': 3, '98': 4 };
 
-            // 🔥 YENİ: 48 numaralı işlemse PDF'i de evraklara (ve otomatik maile) ekle
-            if (String(childTypeId) === '48' && proofOfUseFileUrl) {
-                transactionData.documents.push({
-                    name: proofOfUseFileName,
-                    url: proofOfUseFileUrl,
-                    documentDesignation: 'Kullanım İspatı Talep Dilekçesi'
-                });
-            }
+            let effectiveChildTypeId = String(childTypeId);
+            let effectiveChildTypeObj = childTypeObj;
+            let effectiveParentId = finalParentId;
+            let childTransactionId = null;
+            const createdMultiChildren = [];
 
-            const txResult = await this._addTransaction(this.matchedRecord.id, transactionData);
-            if (!txResult?.success || !txResult.id) {
-                throw new Error('Alt işlem kaydedilemedi: ' + (txResult?.error || 'Bilinmeyen hata'));
+            if (multiEvalResult && multiEvalResult.decisions.length > 1) {
+                const { decisions, cumulativeDecisionTypeId } = multiEvalResult;
+                effectiveChildTypeId = String(cumulativeDecisionTypeId);
+                effectiveChildTypeObj = this.allTransactionTypes.find(t => String(t.id) === effectiveChildTypeId) || childTypeObj;
+
+                const cumulativeLabel = effectiveChildTypeId === '50'
+                    ? 'Başvuru Tümden Ret'
+                    : (effectiveChildTypeId === '51' ? 'Kısmen Ret / Kısmen Devam' : 'Başvuru Devam Ediyor');
+
+                const opponentsSummary = decisions
+                    .map(d => `${d.opponentName}: ${decisionLabels[d.decisionTypeId] || d.decisionTypeId}`)
+                    .join(' | ');
+                const consolidatedNoteTag = `[Birleşik İtiraz Özeti: ${opponentsSummary}]
+[Kümülatif Akıbet: ${cumulativeLabel} (${effectiveChildTypeId})]`;
+
+                for (const item of decisions) {
+                    const itemTypeObj = this.allTransactionTypes.find(t => String(t.id) === String(item.decisionTypeId)) || childTypeObj;
+                    let itemNote = notes || '';
+                    itemNote += (itemNote ? '
+' : '') + `[Kaynak İşlem: 20]
+${consolidatedNoteTag}`;
+
+                    const itemTxData = {
+                        type: item.decisionTypeId,
+                        transactionHierarchy: 'child',
+                        parentId: item.parentTxId,
+                        description: itemTypeObj?.alias || itemTypeObj?.name || 'Karar',
+                        date: deliveryDateStr ? new Date(deliveryDateStr).toISOString() : new Date().toISOString(),
+                        notes: itemNote,
+                        documents: [{
+                            name: this.pdfData.fileName || 'Resmi Yazı.pdf',
+                            url: finalPdfUrl,
+                            documentDesignation: 'Resmi Yazı'
+                        }]
+                    };
+
+                    const itemRes = await this._addTransaction(this.matchedRecord.id, itemTxData);
+                    if (!itemRes?.success || !itemRes.id) {
+                        throw new Error(`İtiraz kararı kaydedilemedi (${item.opponentName}): ` + (itemRes?.error || 'Bilinmeyen hata'));
+                    }
+                    createdMultiChildren.push({ ...item, childTxId: itemRes.id });
+
+                    try {
+                        const { data: pRow } = await supabase.from('transactions').select('note').eq('id', item.parentTxId).maybeSingle();
+                        const existingPNote = pRow?.note || '';
+                        const nextPNote = existingPNote ? `${existingPNote}
+[Sonuç İşlemi: ${item.decisionTypeId}]` : `[Sonuç İşlemi: ${item.decisionTypeId}]`;
+                        await supabase.from('transactions').update({ note: nextPNote }).eq('id', item.parentTxId);
+                    } catch (_) {}
+                }
+
+                // Ana referans alt işlem olarak en ağır kararı taşıyan satırı seç
+                const sortedCreated = [...createdMultiChildren].sort(
+                    (a, b) => (severityOrder[a.decisionTypeId] || 99) - (severityOrder[b.decisionTypeId] || 99)
+                );
+                childTransactionId = sortedCreated[0].childTxId;
+                effectiveParentId = sortedCreated[0].parentTxId;
+            } else {
+                let systemNote = notes || '';
+                if (origParentTypeId) {
+                    systemNote += systemNote ? `
+[Kaynak İşlem: ${origParentTypeId}]` : `[Kaynak İşlem: ${origParentTypeId}]`;
+                }
+
+                const transactionData = {
+                    type: childTypeId,
+                    transactionHierarchy: 'child',
+                    parentId: finalParentId,
+                    description: childTypeObj.alias || childTypeObj.name,
+                    date: deliveryDateStr ? new Date(deliveryDateStr).toISOString() : new Date().toISOString(),
+                    taskId: typeof overrideTaskId !== 'undefined' ? overrideTaskId : null,
+                    notes: systemNote,
+                    ...(childTypeId === '99' ? { oppositionOwner: document.getElementById('oppositionOwnerInput')?.value.trim() || null } : {}),
+                    documents: [{
+                        name: this.pdfData.fileName || 'Resmi Yazı.pdf',
+                        url: finalPdfUrl,
+                        documentDesignation: childTypeId === '99' ? 'İptal Talebi Bildirimi' : 'Resmi Yazı'
+                    }]
+                };
+
+                if (String(childTypeId) === '48' && proofOfUseFileUrl) {
+                    transactionData.documents.push({
+                        name: proofOfUseFileName,
+                        url: proofOfUseFileUrl,
+                        documentDesignation: 'Kullanım İspatı Talep Dilekçesi'
+                    });
+                }
+
+                const txResult = await this._addTransaction(this.matchedRecord.id, transactionData);
+                if (!txResult?.success || !txResult.id) {
+                    throw new Error('Alt işlem kaydedilemedi: ' + (txResult?.error || 'Bilinmeyen hata'));
+                }
+                childTransactionId = txResult.id;
             }
-            const childTransactionId = txResult.id;
 
             // 🔥 YENİ: Kullanıcı tarihi güncellemeyi onayladıysa ana portföy kaydını güncelle
             if (renewalUpdateData.shouldUpdate && renewalUpdateData.newDate) {
@@ -1389,7 +1709,7 @@ export class DocumentReviewManager {
             let shouldTriggerTask = false;
             const recordType = (this.matchedRecord.recordOwnerType === 'self') ? 'Portföy' : '3. Taraf';
             const pTypeIdStr = String(parentTx?.transaction_type_id || parentTx?.type || ''); 
-            const childTypeIdStr = String(childTypeId);
+            const childTypeIdStr = String(effectiveChildTypeId);
             
             const taskTriggerMatrix = {
                 "20": { "Portföy": ["50", "51"], "3. Taraf": ["51", "52"] },
@@ -1421,7 +1741,7 @@ export class DocumentReviewManager {
                     cancellationDecisionRule.taskTypeId || 'suppress');
             }
             if (!shouldTriggerTask && !skipFallback) {
-                if (childTypeObj.taskTriggered || childTypeObj.task_triggered) shouldTriggerTask = true;
+                if (effectiveChildTypeObj?.taskTriggered || effectiveChildTypeObj?.task_triggered) shouldTriggerTask = true;
             }
 
             // 🔥 YENİ: finalTaskOwnerId artık en dışarıda tanımlanıyor ki e-posta bloğu da ulaşabilsin
@@ -1493,7 +1813,7 @@ export class DocumentReviewManager {
                 // Kabul (40) işlem türü yenilemede de kullanılıyor (22).
                 // 68/self için DB kuralındaki iki ay esas alınır; global type 40 değişmez.
                 let duePeriod = cancellationDecisionRule?.duePeriod
-                    ?? Number(childTypeObj.duePeriod || childTypeObj.due_period || 0);
+                    ?? Number(effectiveChildTypeObj?.duePeriod || effectiveChildTypeObj?.due_period || 0);
                 
                 let officialDueDate = addMonthsToDate(deliveryDate, duePeriod);
                 officialDueDate = findNextWorkingDay(officialDueDate, TURKEY_HOLIDAYS);
@@ -1507,11 +1827,11 @@ export class DocumentReviewManager {
                 let tasksToCreate = [];
                 if (cancellationDecisionRule) {
                     if (cancellationDecisionRule.taskTypeId) tasksToCreate.push(cancellationDecisionRule.taskTypeId);
-                } else if (childTypeObj.taskTriggered || childTypeObj.task_triggered) {
-                    tasksToCreate.push(String(childTypeObj.taskTriggered || childTypeObj.task_triggered));
+                } else if (effectiveChildTypeObj?.taskTriggered || effectiveChildTypeObj?.task_triggered) {
+                    tasksToCreate.push(String(effectiveChildTypeObj.taskTriggered || effectiveChildTypeObj.task_triggered));
                 }
 
-                const currentChildIdStr = String(childTypeId);
+                const currentChildIdStr = String(effectiveChildTypeId);
                 const recOwnerType = this.matchedRecord.recordOwnerType;
                 let isEligibleFor66 = false;
 
@@ -1532,6 +1852,54 @@ export class DocumentReviewManager {
                             console.log("🎯 [SİSTEM] Müvekkil için 66 nolu Değerlendirme görevi tetiklendi!");
                         }
                     } catch (e) {}
+                }
+
+                // 🔥 TEKİL 19 KORUMASI: Portföy (self) başvurumuza gelen yayına itiraz kararları sonradan ayrı ayrı girilse bile
+                // açık/onay bekleyen bir 19 (Yeniden İnceleme) işi zaten varsa ikinci bir 19 ve 66 işi açma; mevcut işe bağla.
+                if (this.matchedRecord.recordOwnerType === 'self' && pTypeIdStr === '20' && tasksToCreate.includes('19')) {
+                    const existingTask19 = await this._findExistingActiveReconsiderationTask19(this.matchedRecord.id);
+                    if (existingTask19) {
+                        tasksToCreate = [];
+                        const prevDetails = (existingTask19.details && typeof existingTask19.details === 'object') ? existingTask19.details : {};
+                        const prevParents = Array.isArray(prevDetails.consolidated_opposition_parents) ? prevDetails.consolidated_opposition_parents : [];
+                        const newlyAdded = createdMultiChildren.length > 0
+                            ? createdMultiChildren.map(c => ({
+                                parentTxId: c.parentTxId,
+                                childTxId: c.childTxId,
+                                decisionTypeId: c.decisionTypeId,
+                                opponentName: c.opponentName
+                            }))
+                            : [{
+                                parentTxId: effectiveParentId,
+                                childTxId: childTransactionId,
+                                decisionTypeId: effectiveChildTypeId,
+                                opponentName: this._resolveOpponentLabelForParent(parentTx)
+                            }];
+
+                        const mergedMap = new Map();
+                        [...prevParents, ...newlyAdded].forEach(item => {
+                            if (item?.parentTxId) mergedMap.set(String(item.parentTxId), item);
+                        });
+                        const mergedParents = [...mergedMap.values()];
+                        const adverseOpponents = mergedParents
+                            .filter(x => ['50', '51'].includes(String(x.decisionTypeId)))
+                            .map(x => `${x.opponentName} (${decisionLabels[x.decisionTypeId] || x.decisionTypeId})`)
+                            .join(', ');
+
+                        const nextCumulative = (prevDetails.cumulative_decision_type_id === '50' || effectiveChildTypeId === '50') ? '50' : effectiveChildTypeId;
+
+                        await supabase.from('tasks').update({
+                            details: {
+                                ...prevDetails,
+                                opposed_mark_owner: adverseOpponents || prevDetails.opposed_mark_owner || null,
+                                cumulative_decision_type_id: nextCumulative,
+                                consolidated_opposition_parents: mergedParents
+                            },
+                            updated_at: new Date().toISOString()
+                        }).eq('id', existingTask19.id);
+
+                        showNotification(`Bu başvuru için zaten aktif bir Yeniden İnceleme işi (#${existingTask19.id}) bulunduğu için karar mevcut işe bağlandı.`, 'info');
+                    }
                 }
 
                 let ipAppNo = this.matchedRecord.applicationNumber || this.matchedRecord.application_number || "-";
@@ -1694,13 +2062,27 @@ export class DocumentReviewManager {
                         taskOperationalDueDate = new Date(evaluationDeadline);
                     }
 
+                    const multiAdverseOpponents = createdMultiChildren.length > 1
+                        ? createdMultiChildren
+                            .filter(c => ['50', '51'].includes(String(c.decisionTypeId)))
+                            .map(c => `${c.opponentName} (${decisionLabels[c.decisionTypeId] || c.decisionTypeId})`)
+                            .join(', ')
+                        : null;
+
+                    if (createdMultiChildren.length > 1 && String(tType) === '19') {
+                        const allMultiSummary = createdMultiChildren
+                            .map(c => `${c.opponentName}: ${decisionLabels[c.decisionTypeId] || c.decisionTypeId}`)
+                            .join(' | ');
+                        taskDesc = `${taskDesc ? taskDesc + ' — ' : ''}Birleşik Yayına İtiraz Kararı (${allMultiSummary})`;
+                    }
+
                     const taskData = {
-                        title: `${childTypeObj.alias || childTypeObj.name} - ${this.matchedRecord.title || this.matchedRecord.brand_name || ipTitle}`,
+                        title: `${effectiveChildTypeObj?.alias || effectiveChildTypeObj?.name || childTypeObj.alias || childTypeObj.name} - ${this.matchedRecord.title || this.matchedRecord.brand_name || ipTitle}`,
                         description: taskDesc,
                         task_type_id: String(tType), 
                         ip_record_id: this.matchedRecord.id,
                         transaction_id: childTransactionId,
-                        task_owner_id: finalTaskOwnerId, // 🔥 ID ATANDI
+                        task_owner_id: finalTaskOwnerId,
                         assigned_to: currentAssignedUser.uid,
                         status: taskStatus,
                         priority: 'medium',
@@ -1710,9 +2092,18 @@ export class DocumentReviewManager {
                             bulletin_no: bulletinNo ? String(bulletinNo) : null,
                             bulletin_date: bulletinDate ? String(bulletinDate) : null,
                             similarity_score: similarityScore,
-                            opposed_mark_owner: opposedMarkOwner,
+                            opposed_mark_owner: multiAdverseOpponents || opposedMarkOwner,
                             statusBeforeEpatsUpload: "open",
-                            triggering_transaction_type: String(childTypeId),
+                            triggering_transaction_type: String(effectiveChildTypeId),
+                            ...(createdMultiChildren.length > 1 ? {
+                                cumulative_decision_type_id: String(effectiveChildTypeId),
+                                consolidated_opposition_parents: createdMultiChildren.map(c => ({
+                                    parentTxId: c.parentTxId,
+                                    childTxId: c.childTxId,
+                                    decisionTypeId: c.decisionTypeId,
+                                    opponentName: c.opponentName
+                                }))
+                            } : {}),
                             target_accrual_id: null,
                             epatsDocumentNo: null,
                             epatsDocumentDate: null,
@@ -1755,7 +2146,7 @@ export class DocumentReviewManager {
                 }
             }
 
-            if (finalParentId && childTypeId) {
+            if (createdMultiChildren.length === 0 && finalParentId && childTypeId) {
                 try {
                     const { data: pTx } = await supabase.from('transactions').select('note').eq('id', finalParentId).single();
                     const existingNote = pTx?.note || '';
@@ -1766,7 +2157,7 @@ export class DocumentReviewManager {
 
             await createEtebsNotificationTasks({
                 doc: this.pdfData, record: this.matchedRecord, transactionId: childTransactionId,
-                parentId: finalParentId, pdfUrl: finalPdfUrl, documentType: childTypeId,
+                parentId: effectiveParentId, pdfUrl: finalPdfUrl, documentType: effectiveChildTypeId,
                 deliveryDate: new Date(deliveryDateStr).toISOString(),
                 deadline: fiveDayDeadline(triggeredAt, notificationOfficialDate).toISOString()
             });
@@ -1778,8 +2169,7 @@ export class DocumentReviewManager {
                 indexed_at: new Date().toISOString(),
                 created_transaction_id: childTransactionId,
                 ip_record_id: this.matchedRecord.id,
-                transaction_type_id: childTypeId,
-                // 🔥 TARİH EKLENDİ
+                transaction_type_id: effectiveChildTypeId,
                 teblig_tarihi: deliveryDateStr ? new Date(deliveryDateStr).toISOString() : new Date().toISOString()
             }).eq('id', String(this.pdfId));
             if (indexedSaveError) {

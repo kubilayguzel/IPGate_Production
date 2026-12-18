@@ -887,13 +887,16 @@
 
             async fetchAllPortfolioRecordsForDashboard() {
                 const allRows = [];
+                const seenIds = new Set();
                 const pageSize = 1000;
                 let from = 0;
 
                 while (true) {
                     const { data, error } = await supabase
                         .from('portfolio_list_view')
-                        .select('id, ip_type, origin, status, portfolio_status, record_owner_type, renewal_date, country_code, transaction_hierarchy, brand_name, application_number, applicant_names')
+                        .select('id, parent_id, wipo_ir, aripo_ir, ip_type, origin, status, portfolio_status, record_owner_type, renewal_date, country_code, transaction_hierarchy, brand_name, application_number, applicant_names')
+                        .eq('record_owner_type', 'self')
+                        .order('id', { ascending: true })
                         .range(from, from + pageSize - 1);
 
                     if (error) {
@@ -902,7 +905,14 @@
                     }
                     if (!data || data.length === 0) break;
 
-                    allRows.push(...data);
+                    for (const row of data) {
+                        const rowId = String(row.id || '');
+                        if (rowId && !seenIds.has(rowId)) {
+                            seenIds.add(rowId);
+                            allRows.push(row);
+                        }
+                    }
+
                     if (data.length < pageSize) break;
                     from += pageSize;
                 }
@@ -1091,22 +1101,53 @@
 
                 const inactiveStatuses = new Set(['inactive', 'pasif', 'third_party', 'published_in_bulletin']);
                 const deadLegalStatuses = new Set(['dead', 'rejected', 'refused', 'expired', 'invalidated', 'invalid_not_renewed', 'invalid_void', 'not_renewed']);
+                const multiCountryOrgOrigins = new Set(['WIPO', 'ARIPO', 'OAPI', 'EUIPO', 'WO', 'AP', 'OA']);
 
-                const selfRecords = records.filter(r => {
-                    const ownerType = String(r.record_owner_type || r.recordOwnerType || 'self').trim().toLowerCase();
+                // 1) Yalnızca gerçek 'self' ve aktif (pasif olmayan) kayıtları al
+                const activeSelfAll = records.filter(r => {
+                    const ownerType = String(r.record_owner_type ?? r.recordOwnerType ?? '').trim().toLowerCase();
                     if (ownerType !== 'self') return false;
 
                     const portStatus = String(r.portfolio_status || r.portfoyStatus || 'active').trim().toLowerCase();
                     const recStatus = String(r.status || '').trim().toLowerCase();
                     if (inactiveStatuses.has(portStatus) || inactiveStatuses.has(recStatus)) return false;
 
-                    const originUpper = String(r.origin || '').trim().toUpperCase();
-                    const hierarchy = String(r.transaction_hierarchy || r.transactionHierarchy || 'parent').trim().toLowerCase();
-                    if ((originUpper === 'WIPO' || originUpper === 'ARIPO') && hierarchy === 'child') return false;
-
                     return true;
                 });
-                
+
+                // 2) Child kayıtları olan Parent kayıtları tespit et (parent_id veya WIPO/ARIPO IR numarası üzerinden)
+                const parentsWithChildrenIds = new Set();
+                const childIrNumbers = new Set();
+
+                activeSelfAll.forEach(r => {
+                    const hierarchy = String(r.transaction_hierarchy || r.transactionHierarchy || 'parent').trim().toLowerCase();
+                    if (hierarchy === 'child') {
+                        const pId = String(r.parent_id || r.parentId || '').trim();
+                        if (pId) parentsWithChildrenIds.add(pId);
+
+                        const irKey = String(r.wipo_ir || r.aripo_ir || '').trim().toUpperCase();
+                        if (irKey) childIrNumbers.add(`${String(r.origin || '').trim().toUpperCase()}:${irKey}`);
+                    }
+                });
+
+                // 3) Portföy Büyüklüğü Sayım Kümesi:
+                //    - WIPO / ARIPO / OAPI vb. parent kayıtlarının alt (child) kayıtları varsa çatı (parent) kaydı sayma; child sayısı dosya büyüklüğünü oluşturur.
+                //    - Hiç child kaydı olmayan tekil kayıtlar 1 sayılır.
+                const selfRecords = activeSelfAll.filter(r => {
+                    const hierarchy = String(r.transaction_hierarchy || r.transactionHierarchy || 'parent').trim().toLowerCase();
+                    if (hierarchy === 'child') return true;
+
+                    const rId = String(r.id || '').trim();
+                    const originUpper = String(r.origin || '').trim().toUpperCase();
+                    const irKey = String(r.wipo_ir || r.aripo_ir || '').trim().toUpperCase();
+                    const hasLinkedChildren =
+                        (rId && parentsWithChildrenIds.has(rId)) ||
+                        (multiCountryOrgOrigins.has(originUpper) && irKey && childIrNumbers.has(`${originUpper}:${irKey}`));
+
+                    if (hasLinkedChildren) return false;
+                    return true;
+                });
+
                 const typeCount = { trademark: 0, patent: 0, design: 0 };
                 const originBreakdown = {};
                 let foreignCount = 0;
@@ -1121,16 +1162,23 @@
                 selfRecords.forEach(r => {
                     const type = String(r.ip_type || r.type || '').trim().toLowerCase();
                     if (typeCount[type] !== undefined) typeCount[type]++;
-                    
+
                     const originUpper = String(r.origin || 'TÜRKPATENT').trim().toUpperCase();
                     originBreakdown[originUpper] = (originBreakdown[originUpper] || 0) + 1;
 
                     const countryUpper = String(r.country_code || r.country || '').trim().toUpperCase();
-                    const isDomestic = ['TÜRKPATENT', 'TURKPATENT', 'TR', 'TURKEY'].includes(originUpper) ||
+                    const isDomestic = (['TÜRKPATENT', 'TURKPATENT', 'TR', 'TURKEY'].includes(originUpper) && (!countryUpper || countryUpper === 'TR')) ||
                                        (!originUpper && countryUpper === 'TR');
                     if (!isDomestic && (originUpper || countryUpper)) {
                         foreignCount++;
                     }
+                });
+
+                // Yaklaşan yenilemeler (90 gün): WIPO/ARIPO merkezden yenilendiği için çatı ve tekil kayıtları baz al
+                activeSelfAll.forEach(r => {
+                    const hierarchy = String(r.transaction_hierarchy || r.transactionHierarchy || 'parent').trim().toLowerCase();
+                    const originUpper = String(r.origin || 'TÜRKPATENT').trim().toUpperCase();
+                    if (multiCountryOrgOrigins.has(originUpper) && hierarchy === 'child') return;
 
                     const rawRenewalDate = r.renewal_date || r.renewalDate;
                     const recStatus = String(r.status || '').trim().toLowerCase();
@@ -1139,10 +1187,11 @@
                         const rDate = new Date(rawRenewalDate);
                         rDate.setHours(0, 0, 0, 0);
                         if (!isNaN(rDate.getTime()) && rDate >= today && rDate <= next90Days) {
+                            const type = String(r.ip_type || r.type || '').trim().toLowerCase();
                             upcomingRenewals.push({
                                 id: r.id,
-                                title: r.brand_name || r.application_number || r.id,
-                                appNo: r.application_number || '',
+                                title: r.brand_name || r.application_number || r.wipo_ir || r.aripo_ir || r.id,
+                                appNo: r.application_number || r.wipo_ir || r.aripo_ir || '',
                                 applicant: r.applicant_names || '-',
                                 origin: originUpper,
                                 type,

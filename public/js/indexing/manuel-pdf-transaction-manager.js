@@ -1172,6 +1172,26 @@ export class ManuelPdfTransactionManager {
                 tasksToCreate.push(String(typeObj.task_triggered));
             }
 
+            // 🔥 TEKİL 19 KORUMASI (MANUEL İŞLEM): Portföy başvurumuzda açık/onay bekleyen 19 işi varsa ikinci bir 19 açma
+            const manualOwnerType = String(this.selectedRecordManual.recordOwnerType || this.selectedRecordManual.record_owner_type || 'self').toLowerCase().trim();
+            if (manualOwnerType === 'self' && String(parentTypeId) === '20' && tasksToCreate.includes('19')) {
+                const { data: existing19 } = await supabase
+                    .from('tasks')
+                    .select('id, details')
+                    .eq('ip_record_id', String(this.selectedRecordManual.id))
+                    .eq('task_type_id', '19')
+                    .in('status', ['awaiting_client_approval', 'client_approval_opened', 'open', 'in-progress', 'pending'])
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                if (existing19) {
+                    tasksToCreate = [];
+                    createdTaskId = existing19.id;
+                    showNotification(`Bu başvuru için zaten aktif bir Yeniden İnceleme işi (#${existing19.id}) mevcut; karar mevcut işe bağlandı.`, 'info');
+                }
+            }
+
             // MÜVEKKİL (TASK OWNER) BULMA
             let taskOwnerId = null;
             try {

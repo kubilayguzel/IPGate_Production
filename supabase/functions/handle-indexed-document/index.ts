@@ -93,6 +93,14 @@ serve(async (req: Request) => {
             if (!txTypeId) txTypeId = String(firstTx.transaction_type_id || firstTx.type || '');
         }
 
+        // Birleşik yayına itiraz kararlarında tüm itiraz sahiplerini ve bireysel sonuçlarını işlem notundan oku
+        if (transactionData?.note && transactionData.note.includes('[Birleşik İtiraz Özeti:')) {
+            const summaryMatch = transactionData.note.match(/\[Birleşik İtiraz Özeti:\s*([^\]]+)\]/);
+            if (summaryMatch && summaryMatch[1]) {
+                oppositionOwner = summaryMatch[1].trim();
+            }
+        }
+
         while (currentTxId) {
             lineageTxIds.push(currentTxId);
             const { data: txData } = await supabaseAdmin.from('transactions').select('opposition_owner, parent_id, task_id').eq('id', currentTxId).single();
@@ -105,10 +113,25 @@ serve(async (req: Request) => {
                 oppositionOwner = txData.opposition_owner;
             }
 
-            if (['38', '27', '99'].includes(txTypeId) && txData.parent_id) {
+            if (['38', '27', '50', '51', '52', '98', '99'].includes(txTypeId) && txData.parent_id) {
                 currentTxId = txData.parent_id;
             } else {
                 break;
+            }
+        }
+
+        // Eğer 98 vb. karar işleminde taskId boş kaldıysa, bağlı olduğu ana işlemin (parent_id) görevini tasks tablosundan çöz
+        if (!taskId && transactionData?.parent_id) {
+            const { data: parentLinkedTask } = await supabaseAdmin
+                .from('tasks')
+                .select('id')
+                .eq('transaction_id', String(transactionData.parent_id))
+                .not('task_owner_id', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (parentLinkedTask?.id) {
+                taskId = parentLinkedTask.id;
             }
         }
     }

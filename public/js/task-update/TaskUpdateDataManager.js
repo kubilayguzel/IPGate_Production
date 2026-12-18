@@ -44,21 +44,25 @@ export class TaskUpdateDataManager {
     }
 
     searchIpRecords(allRecords, query) {
-        if (!query || query.length < 3) return [];
-        const lower = query.toLowerCase();
+        if (!query || query.trim().length < 2) return [];
+        const lower = query.trim().toLowerCase();
         return allRecords.filter(r => {
-            const title = (r.title || r.brandName || r.brand_name || '').toLowerCase();
-            const appNo = (r.applicationNumber || r.application_number || '').toLowerCase();
-            return title.includes(lower) || appNo.includes(lower);
+            const title = (r.title || r.brandName || r.brand_name || r.brandText || '').toLowerCase();
+            const appNo = String(r.applicationNumber || r.application_number || '').toLowerCase();
+            const regNo = String(r.registrationNumber || r.registration_number || r.wipoIR || r.aripoIR || '').toLowerCase();
+            const applicant = String(r.applicantName || '').toLowerCase();
+            return title.includes(lower) || appNo.includes(lower) || regNo.includes(lower) || applicant.includes(lower);
         });
     }
 
     searchPersons(allPersons, query) {
-        if (!query || query.length < 2) return [];
-        const lower = query.toLowerCase();
-        return allPersons.filter(p => 
-            (p.name || '').toLowerCase().includes(lower) || 
-            (p.email || '').toLowerCase().includes(lower)
+        if (!query || query.trim().length < 2) return [];
+        const lower = query.trim().toLowerCase();
+        return allPersons.filter(p =>
+            (p.name || '').toLowerCase().includes(lower) ||
+            (p.email || '').toLowerCase().includes(lower) ||
+            String(p.taxNo || '').toLowerCase().includes(lower) ||
+            String(p.tckn || '').toLowerCase().includes(lower)
         );
     }
 

@@ -21,10 +21,44 @@
 
         <div class="main-container container">
 
-            <div class="page-header mb-4">
-                <div>
-                    <h1 class="page-title">İş Detayı ve Düzenleme</h1>
-                    <p class="page-subtitle">İşin detaylarını görüntüleyin, güncelleyin ve yönetin.</p>
+            <!-- ÜST İŞ KİMLİK & BAĞLAM ÖZETİ (EXECUTIVE SUMMARY BANNER) -->
+            <div class="tu-hero-banner mb-4" id="taskExecutiveHero">
+                <div class="tu-hero-top">
+                    <div class="tu-hero-identity">
+                        <div class="tu-hero-badges" id="heroTopBadges">
+                            <span class="tu-chip tu-chip-id" id="heroTaskIdBadge">#-</span>
+                            <span class="tu-chip tu-chip-type" id="heroTaskTypeBadge">
+                                <i class="fas fa-layer-group mr-1"></i> İş Tipi Yükleniyor...
+                            </span>
+                            <span class="tu-chip tu-chip-status" id="heroStatusBadge">-</span>
+                            <span class="tu-chip tu-chip-priority" id="heroPriorityBadge">-</span>
+                        </div>
+                        <h1 class="tu-hero-title" id="heroTaskTitleDisplay">İş Detayı ve Düzenleme</h1>
+                        <p class="tu-hero-subtitle" id="heroTaskContextSubtitle">İşin detaylarını görüntüleyin, güncelleyin ve yönetin.</p>
+                    </div>
+                    <div class="tu-hero-deadline-box" id="heroDeadlineBox">
+                        <div class="tu-deadline-eyebrow">RESMİ SON SÜRE</div>
+                        <div class="tu-deadline-date" id="heroOfficialDateText">-</div>
+                        <div class="tu-deadline-countdown" id="heroCountdownText">Süre belirtilmemiş</div>
+                    </div>
+                </div>
+                <div class="tu-hero-meta-bar" id="heroMetaBar">
+                    <div class="tu-meta-item">
+                        <i class="fas fa-user-check text-primary"></i>
+                        <span class="tu-meta-label">Atanan Uzman:</span>
+                        <strong id="heroAssigneeText">-</strong>
+                    </div>
+                    <div class="tu-meta-item">
+                        <i class="far fa-calendar-plus text-secondary"></i>
+                        <span class="tu-meta-label">Oluşturulma:</span>
+                        <strong id="heroCreatedAtText">-</strong>
+                    </div>
+                    <div class="tu-meta-item" id="heroOperationalMetaItem">
+                        <i class="fas fa-hourglass-half text-info"></i>
+                        <span class="tu-meta-label">Operasyonel Hedef:</span>
+                        <strong id="heroOperationalDateText">-</strong>
+                    </div>
+                    <div class="tu-meta-item" id="heroExtraContextItem" style="display: none;"></div>
                 </div>
             </div>
 
@@ -32,75 +66,125 @@
                 <div class="row">
                     <div class="col-12">
 
-                        <div class="premium-card section-card">
+                        <!-- 1. GENEL BİLGİLER KARTI -->
+                        <div class="premium-card section-card tu-general-card">
                             <div class="card-header-custom section-title">
-                                <span><i class="fas fa-info-circle mr-2 text-primary"></i> Genel Bilgiler</span>
+                                <span><i class="fas fa-sliders-h mr-2 text-primary"></i> Genel Bilgiler ve Süre Yönetimi</span>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                    <span class="tu-readonly-pill" title="İş Numarası">
+                                        <i class="fas fa-hashtag text-muted mr-1"></i>
+                                        <input type="text" id="taskIdDisplay" class="tu-inline-readonly-input" readonly>
+                                    </span>
+                                    <span class="tu-readonly-pill" title="Atanan Personel">
+                                        <i class="fas fa-user-circle text-primary mr-1"></i>
+                                        <input type="text" id="assignedToDisplay" class="tu-inline-readonly-input" readonly>
+                                    </span>
+                                </div>
                             </div>
                             <div class="card-body-custom">
-                                <div class="form-group">
-                                    <label class="form-label">İş Başlığı</label>
-                                    <input type="text" id="taskTitle" class="form-input" placeholder="İş başlığını giriniz...">
-                                </div>
+                                <div class="row">
+                                    <div class="col-lg-7 pr-lg-4 mb-3 mb-lg-0">
+                                        <div class="form-group">
+                                            <label class="form-label" for="taskTitle">İş Başlığı</label>
+                                            <input type="text" id="taskTitle" class="form-input" placeholder="İş başlığını giriniz...">
+                                        </div>
 
-                                <div class="form-group">
-                                    <label class="form-label">Açıklama</label>
-                                    <textarea id="taskDescription" class="form-textarea" placeholder="İş ile ilgili detaylı açıklama..."></textarea>
-                                </div>
+                                        <div class="form-group mb-0">
+                                            <label class="form-label" for="taskDescription">İş Açıklaması / Operasyon Notu</label>
+                                            <textarea id="taskDescription" class="form-textarea" rows="4" placeholder="İş ile ilgili detaylı açıklama..."></textarea>
+                                        </div>
+                                    </div>
 
-                                <div class="form-grid">
-                                    <div class="form-group">
-                                        <label class="form-label">İş No</label>
-                                        <input type="text" id="taskIdDisplay" class="form-input" style="font-family: monospace; font-weight: bold; letter-spacing: 1px;" readonly>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="form-label">Atanan Kişi</label>
-                                        <input type="text" id="assignedToDisplay" class="form-input" readonly>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="form-label">Öncelik</label>
-                                        <select id="taskPriority" class="form-select">
-                                            <option value="low">Düşük</option>
-                                            <option value="medium">Orta</option>
-                                            <option value="high">Yüksek</option>
-                                            <option value="urgent">Acil</option>
-                                        </select>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="form-label">Durum</label>
-                                        <select id="taskStatus" class="form-select"></select>
-                                    </div>
-                                </div>
+                                    <div class="col-lg-5">
+                                        <div class="tu-control-panel">
+                                            <div class="tu-control-panel-title">
+                                                <i class="fas fa-tasks mr-1 text-primary"></i> Durum ve Takvim Kontrolü
+                                            </div>
+                                            <div class="form-row">
+                                                <div class="col-sm-7 form-group">
+                                                    <label class="form-label" for="taskStatus">İş Durumu</label>
+                                                    <select id="taskStatus" class="form-select"></select>
+                                                </div>
+                                                <div class="col-sm-5 form-group">
+                                                    <label class="form-label" for="taskPriority">Öncelik</label>
+                                                    <select id="taskPriority" class="form-select">
+                                                        <option value="low">Düşük</option>
+                                                        <option value="medium">Orta</option>
+                                                        <option value="high">Yüksek</option>
+                                                        <option value="urgent">Acil</option>
+                                                    </select>
+                                                </div>
+                                            </div>
 
-                                <div class="form-grid mt-3">
-                                    <div class="form-group">
-                                        <label class="form-label">Resmi Son Tarih (Due Date)</label>
-                                        <input type="text" id="taskDueDate" class="form-input" placeholder="gg.aa.yyyy" data-datepicker>
-                                    </div>
-                                    <div class="form-group">
-                                        <label class="form-label">Operasyonel Son Tarih</label>
-                                        <input type="text" id="deliveryDate" class="form-input" placeholder="gg.aa.yyyy" data-datepicker>
-                                    </div>
-                                    <div class="form-group mt-3" id="oppositionOwnerWrapper" style="display: none;">
-                                        <label class="form-label text-danger" style="font-weight: bold;">
-                                            <i class="fas fa-user-shield mr-1"></i> İtiraz Sahibi
-                                        </label>
-                                        <div id="oppositionOwnerDisplay" class="p-3 border rounded bg-light font-weight-bold" style="border-color: #fca5a5 !important;"></div>
-                                        <small class="text-muted mt-1 d-block">Bu bilgi ilgili itiraz işleminden otomatik çekilmiştir.</small>
+                                            <div class="form-row">
+                                                <div class="col-sm-6 form-group mb-sm-0">
+                                                    <label class="form-label text-danger" for="taskDueDate">
+                                                        <i class="far fa-calendar-times mr-1"></i>Resmi Son Tarih
+                                                    </label>
+                                                    <input type="text" id="taskDueDate" class="form-input tu-date-official" placeholder="gg.aa.yyyy" data-datepicker>
+                                                </div>
+                                                <div class="col-sm-6 form-group mb-0">
+                                                    <label class="form-label" for="deliveryDate">
+                                                        <i class="far fa-calendar-check mr-1 text-info"></i>Operasyonel Tarih
+                                                    </label>
+                                                    <input type="text" id="deliveryDate" class="form-input" placeholder="gg.aa.yyyy" data-datepicker>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="tu-opposition-alert mt-3" id="oppositionOwnerWrapper" style="display: none;">
+                                            <div class="tu-opposition-alert-label">
+                                                <i class="fas fa-user-shield mr-1"></i> İtiraz Eden / Karşı Taraf
+                                            </div>
+                                            <div id="oppositionOwnerDisplay" class="tu-opposition-alert-value"></div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="premium-card section-card">
-                            <div class="card-header-custom section-title">
-                                <span><i class="fas fa-cube mr-2 text-info"></i> İlgili Varlık</span>
-                            </div>
-                            <div class="card-body-custom">
-                                <div class="search-input-wrapper">
-                                    <input type="text" id="relatedIpRecordSearch" class="form-input" placeholder="Marka/Patent ara...">
-                                    <div id="relatedIpRecordSearchResults" class="search-results-list" style="display: none;"></div>
+                        <!-- 2. İLGİLİ VARLIK VE İLGİLİ TARAF -->
+                        <div class="row tu-context-cards-row">
+                            <div class="col-lg-7 d-flex">
+                                <div class="premium-card section-card w-100 d-flex flex-column" id="relatedIpRecordCard">
+                                    <div class="card-header-custom section-title">
+                                        <span><i class="fas fa-shield-alt mr-2 text-info"></i> İlgili Varlık (Dosya)</span>
+                                        <button type="button" class="btn btn-sm btn-light border text-primary font-weight-bold py-1 px-2" id="toggleIpSearchBtn" style="display: none; border-radius: 8px; font-size: 0.78rem;">
+                                            <i class="fas fa-exchange-alt mr-1"></i> Değiştir
+                                        </button>
+                                    </div>
+                                    <div class="card-body-custom flex-grow-1 d-flex flex-column justify-content-between">
+                                        <div class="search-input-wrapper" id="ipRecordSearchWrapper">
+                                            <div class="tu-search-box">
+                                                <i class="fas fa-search tu-search-icon"></i>
+                                                <input type="text" id="relatedIpRecordSearch" class="form-input tu-search-input" placeholder="Marka adı, başvuru no veya tescil no ile arayın..." autocomplete="off">
+                                            </div>
+                                            <div id="relatedIpRecordSearchResults" class="search-results-list" style="display: none;"></div>
+                                        </div>
+                                        <div id="selectedIpRecordDisplay" class="tu-entity-card-host" style="display: none;"></div>
+                                    </div>
                                 </div>
-                                <div id="selectedIpRecordDisplay" class="search-result-display" style="display: none;"></div>
+                            </div>
+
+                            <div class="col-lg-5 d-flex">
+                                <div class="premium-card section-card w-100 d-flex flex-column" id="relatedPartyCard">
+                                    <div class="card-header-custom section-title">
+                                        <span><i class="fas fa-user-tie mr-2 text-success"></i> İlgili Taraf / Müvekkil</span>
+                                        <button type="button" class="btn btn-sm btn-light border text-primary font-weight-bold py-1 px-2" id="togglePartySearchBtn" style="display: none; border-radius: 8px; font-size: 0.78rem;">
+                                            <i class="fas fa-exchange-alt mr-1"></i> Değiştir
+                                        </button>
+                                    </div>
+                                    <div class="card-body-custom flex-grow-1 d-flex flex-column justify-content-between">
+                                        <div class="search-input-wrapper" id="relatedPartySearchWrapper">
+                                            <div class="tu-search-box">
+                                                <i class="fas fa-search tu-search-icon"></i>
+                                                <input type="text" id="relatedPartySearch" class="form-input tu-search-input" placeholder="Müvekkil / Kişi / Firma adı veya e-posta ile arayın..." autocomplete="off">
+                                            </div>
+                                            <div id="relatedPartySearchResults" class="search-results-list" style="display: none;"></div>
+                                        </div>
+                                        <div id="selectedRelatedPartyDisplay" class="tu-entity-card-host" style="display: none;"></div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

@@ -295,7 +295,7 @@ class TaskUpdateController {
         this.uiManager.setPetitionReviewEnabled(PETITION_REVIEW_SOURCE_TYPES.has(typeStr) && this.getPetitionReviewStatus() !== 'in_review');
 
         // Standart UI Doldurma İşlemleri
-        this.uiManager.fillForm(this.taskData, this.masterData.users);
+        this.uiManager.fillForm(this.taskData, this.masterData.users, this.masterData.transactionTypes);
         this.uiManager.renderDocuments(this.currentDocuments);
         this.renderAccruals();
         this.renderPetitionReviewUi();
@@ -330,26 +330,35 @@ class TaskUpdateController {
             this.suitParties.defendants = parties.filter(p => p.role === 'davali').map(toParty);
         }
 
+        const isLockedTask = ['2', '87'].includes(typeStr);
+        const taskDetailsObj = this.getTaskDetails();
+        const sourceIpId = taskDetailsObj.source_ip_record_id || taskDetailsObj.sourceIpRecordId || null;
+        const sourceRec = sourceIpId
+            ? this.masterData.ipRecords.find(r => String(r.id) === String(sourceIpId))
+            : null;
+
         if (this.selectedIpRecordId) {
             let rec = this.masterData.ipRecords.find(r => String(r.id) === String(this.selectedIpRecordId));
             if (!rec) {
                 rec = { 
                     id: this.selectedIpRecordId, 
                     title: this.taskData.iprecordTitle || this.taskData.relatedIpRecordTitle || 'Kayıtlı Olmayan Varlık', 
-                    applicationNumber: this.taskData.iprecordApplicationNo 
+                    applicationNumber: this.taskData.iprecordApplicationNo,
+                    brandImageUrl: this.taskData.brandImageUrl || '',
+                    origin: this.taskData.iprecordOrigin || 'TÜRKPATENT',
+                    country: this.taskData.iprecordCountryCode || 'TR',
+                    recordOwnerType: this.taskData.recordOwnerType || 'self'
                 };
             }
-            this.uiManager.renderSelectedIpRecord(rec);
+            this.uiManager.renderSelectedIpRecord(rec, { isLocked: isLockedTask, sourceRecord: sourceRec });
 
-        // Görev tipi 49 ise Dava kartını mevcut dava verisiyle çiz
             if (typeStr === '49') {
                 this.uiManager.buildYidkSuitForm(this.taskData, rec, yidkOpening);
-                // 🔥 Arayüzü güncel verilerle tetikle
                 this.updateSuitPartyUI('plaintif');
                 this.updateSuitPartyUI('defendant');
             }
         } else {
-            // Marka verisi yoksa bile Görev tipi 49 ise Dava kartını mevcut dava verisiyle çiz
+            this.uiManager.renderSelectedIpRecord(null);
             if (typeStr === '49') {
                 this.uiManager.buildYidkSuitForm(this.taskData, null, yidkOpening);
                 this.updateSuitPartyUI('plaintif');
@@ -366,7 +375,9 @@ class TaskUpdateController {
                     name: this.taskData.relatedPartyName || this.taskData.related_party_name || this.taskData.opponentName || this.taskData.opponent_name || this.taskData.iprecordApplicantName || 'Kayıtlı Olmayan Taraf'
                 };
             }
-            this.uiManager.renderSelectedPerson(p);
+            this.uiManager.renderSelectedPerson(p, { isLocked: isLockedTask });
+        } else {
+            this.uiManager.renderSelectedPerson(null);
         }
 
         const epatsDetails = this.getTaskDetails();
@@ -593,6 +604,42 @@ class TaskUpdateController {
             });
         }
 
+        document.getElementById('toggleIpSearchBtn')?.addEventListener('click', () => {
+            const wrap = document.getElementById('ipRecordSearchWrapper');
+            if (wrap) {
+                const willShow = wrap.style.display === 'none';
+                wrap.style.display = willShow ? 'block' : 'none';
+                if (willShow) document.getElementById('relatedIpRecordSearch')?.focus();
+            }
+        });
+
+        document.getElementById('togglePartySearchBtn')?.addEventListener('click', () => {
+            const wrap = document.getElementById('relatedPartySearchWrapper');
+            if (wrap) {
+                const willShow = wrap.style.display === 'none';
+                wrap.style.display = willShow ? 'block' : 'none';
+                if (willShow) document.getElementById('relatedPartySearch')?.focus();
+            }
+        });
+
+        ['taskTitle', 'taskStatus', 'taskPriority', 'taskDueDate', 'deliveryDate'].forEach(id => {
+            document.getElementById(id)?.addEventListener('change', () => this.uiManager.refreshExecutiveSummaryFromInputs());
+            if (id === 'taskTitle') {
+                document.getElementById(id)?.addEventListener('input', () => this.uiManager.refreshExecutiveSummaryFromInputs());
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#ipRecordSearchWrapper')) {
+                const r = document.getElementById('relatedIpRecordSearchResults');
+                if (r) r.style.display = 'none';
+            }
+            if (!e.target.closest('#relatedPartySearchWrapper')) {
+                const r = document.getElementById('relatedPartySearchResults');
+                if (r) r.style.display = 'none';
+            }
+        });
+
         // YİDK - Davacı ve Davalı Taraf Çoklu Seçim
         document.addEventListener('input', (e) => {
             if (e.target.id === 'suitPlaintifSearch') {
@@ -739,14 +786,40 @@ class TaskUpdateController {
     renderSearchResults(items, type) {
         const container = type === 'ipRecord' ? this.uiManager.elements.ipResults : this.uiManager.elements.partyResults;
         if (!container) return;
-        
+
         container.innerHTML = '';
-        if (items.length === 0) return container.style.display = 'none';
-        
-        items.slice(0, 10).forEach(item => {
+        if (items.length === 0) {
+            container.style.display = 'none';
+            return;
+        }
+
+        const esc = (s) => this.uiManager._esc(s);
+
+        items.slice(0, 12).forEach(item => {
             const div = document.createElement('div');
-            div.className = 'search-result-item';
-            div.textContent = type === 'ipRecord' ? (item.title || item.brandName) : item.name;
+            div.className = 'search-result-item tu-rich-search-item';
+
+            if (type === 'ipRecord') {
+                const title = item.title || item.brandName || item.brandText || 'İsimsiz';
+                const no = item.applicationNumber || item.registrationNumber || item.wipoIR || '-';
+                const origin = item.origin || 'TÜRKPATENT';
+                const isThird = item.recordOwnerType === 'third_party';
+                div.innerHTML = `
+                    <div>
+                        <div class="tu-rich-search-title">${esc(title)}</div>
+                        <div class="tu-rich-search-sub">No: <strong>${esc(no)}</strong> · ${esc(origin)} · ${esc(item.applicantName || '-')}</div>
+                    </div>
+                    <span class="tu-mini-badge ${isThird ? 'tu-badge-third' : 'tu-badge-self'}">${isThird ? '3. Taraf' : 'Portföy'}</span>`;
+            } else {
+                const sub = [item.taxNo || item.tckn ? `VKN/TCKN: ${item.taxNo || item.tckn}` : null, item.email || null].filter(Boolean).join(' · ') || 'Detay yok';
+                div.innerHTML = `
+                    <div>
+                        <div class="tu-rich-search-title">${esc(item.name)}</div>
+                        <div class="tu-rich-search-sub">${esc(sub)}</div>
+                    </div>
+                    <i class="fas fa-chevron-right text-muted small"></i>`;
+            }
+
             div.onclick = () => {
                 if (type === 'ipRecord') {
                     this.selectedIpRecordId = item.id;

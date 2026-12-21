@@ -1,17 +1,59 @@
 // ================================================
-// Evreka IP — OPTS (Tekil) ve API (Toplu) İçerik Scripti
+// Evreka IP — Birleştirilmiş İçerik Scripti (v2.3.1)
+// Ek dosya (ipgate_bridge.js vb.) gerektirmez:
+// - IPGate sayfalarında: Sadece mesaj köprüsü olarak çalışır.
+// - TÜRKPATENT / OPTS sayfalarında: Tekil Başvuru ve Kişi No sorgularını yürütür.
 // ================================================
-console.log('[Evreka IP] ========== CONTENT SCRIPT LOADED ==========');
-console.log('[Evreka IP] URL:', window.location.href);
+(() => {
+  const isTurkpatentHost = /(^|\.)turkpatent\.gov\.tr$/i.test(window.location.hostname || '');
 
-// 🔥 GÜVENLİ ENJEKSİYON (CSP'Yİ BYPASS EDER)
-const script = document.createElement('script');
-script.src = chrome.runtime.getURL('inject.js');
-script.onload = function() {
-    this.remove(); // Kod sayfaya yüklendikten sonra <script> etiketini siler (İz bırakmaz)
-    console.log('[Evreka IP] ✅ inject.js sayfaya başarıyla yerleştirildi!');
-};
-(document.head || document.documentElement).appendChild(script);
+  // =========================================================================
+  // 🌉 MOD 1: IPGATE / UYGULAMA SEKMESİ (KÖPRÜ MODU)
+  // e-Devlet geçişinde window.opener kopsa bile verileri sayfaya ulaştırır.
+  // =========================================================================
+  if (!isTurkpatentHost) {
+    if (window.top !== window) return;
+
+    // 1) IPGate sayfasından (tp-file-transfer.js) gelen bekleyen Kişi No sorgusunu eklentiye kaydet
+    window.addEventListener('message', (event) => {
+      if (event.source !== window) return;
+      const msg = event.data;
+      if (!msg || msg.source !== 'ipgate-page') return;
+
+      if (msg.type === 'REGISTER_PENDING_KISI_QUERY' && msg.ownerId) {
+        chrome.runtime?.sendMessage?.({
+          type: 'SAVE_PENDING_KISI_QUERY',
+          ownerId: String(msg.ownerId).trim(),
+          origin: msg.origin || window.location.origin
+        })?.catch?.(() => {});
+      }
+    });
+
+    // 2) background.js üzerinden gelen sonuç paketlerini IPGate sayfasının window.addEventListener('message') dinleyicisine aktar
+    chrome.runtime?.onMessage?.addListener?.((msg, sender, sendResponse) => {
+      if (msg && msg.source === 'tp-sorgu-eklentisi-2') {
+        window.postMessage(msg, '*');
+        sendResponse?.({ ok: true });
+      }
+    });
+
+    return; // TÜRKPATENT kodlarını IPGate sayfasında çalıştırma
+  }
+
+  // =========================================================================
+  // 🏛️ MOD 2: TÜRKPATENT & OPTS SEKMESİ
+  // =========================================================================
+  console.log('[Evreka IP] ========== CONTENT SCRIPT LOADED ==========');
+  console.log('[Evreka IP] URL:', window.location.href);
+
+  // GÜVENLİ ENJEKSİYON (Yalnızca turkpatent.gov.tr üzerinde çalışır)
+  const script = document.createElement('script');
+  script.src = chrome.runtime.getURL('inject.js');
+  script.onload = function() {
+      this.remove();
+      console.log('[Evreka IP] ✅ inject.js sayfaya başarıyla yerleştirildi!');
+  };
+  (document.head || document.documentElement).appendChild(script);
 
 const TAG = '[Evreka IP]';
 let __EVREKA_SENT_OPTS_MAP__ = {};
@@ -602,3 +644,310 @@ function captureUrlParams() {
 
 document.addEventListener('DOMContentLoaded', captureUrlParams);
 window.addEventListener('load', captureUrlParams);
+
+
+// =========================================================================
+// 🚀 4. BÖLÜM: YENİ OPTS (e-Devlet Sonrası) KİŞİ NUMARASI OTOMASYONU
+// URL: https://opts.turkpatent.gov.tr/trademark-search
+// API: POST https://opts.turkpatent.gov.tr/api/trademark-search/search
+// =========================================================================
+
+let isOptsClientSearchRunning = false;
+let lastProcessedOptsClientKey = null;
+
+function mapOptsSearchItemToIPGate(item) {
+  const appNo = normalizeAppNo(item.applicationNo || '');
+  const appDate = item.applicationDate || '';
+  const protDate = item.protectionDate || appDate || '';
+  const regNoRaw = (item.registrationNo || '').trim();
+  const gazzeteDate = item.gazzeteDate || '';
+  const bulletinNo = item.bulletinNumber || '';
+  const bulletinDate = item.bulletinDate || '';
+  const rawState = (item.state || '').trim();
+
+  const displayStatus = rawState || (regNoRaw ? 'TESCİLLİ' : 'BAŞVURU');
+
+  const rawBase64 = (item.image && item.image.images) ? item.image.images : (item.figure || null);
+  let brandImageDataUrl = null;
+  if (rawBase64 && typeof rawBase64 === 'string') {
+    brandImageDataUrl = rawBase64.startsWith('data:image')
+      ? rawBase64
+      : `data:image/jpeg;base64,${rawBase64}`;
+  }
+
+  let cleanedNice = '';
+  let goodsAndServicesByClass = [];
+  if (item.niceClasses) {
+    const nums = Array.from(new Set(
+      String(item.niceClasses)
+        .split(/[,;\s\/]+/)
+        .map((n) => parseInt(n.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n > 0 && n <= 45)
+    ));
+    cleanedNice = nums.map((n) => String(n).padStart(2, '0')).join(', ');
+    goodsAndServicesByClass = nums.map((classNo) => ({ classNo, items: [] }));
+  }
+
+  const txList = [];
+  if (appDate) {
+    txList.push({ date: appDate, description: 'Marka Başvurusu' });
+  }
+
+  return {
+    applicationNumber: appNo,
+    brandName: item.markName || '',
+    ownerName: item.holdName || '',
+    agentInfo: item.agentName || item.agentInfo || '',
+    applicationDate: appDate,
+    registrationNumber: regNoRaw || null,
+    registrationDate: gazzeteDate || null,
+    status: displayStatus,
+    brandImageDataUrl: brandImageDataUrl,
+    niceClasses: cleanedNice || (item.niceClasses || ''),
+    details: {
+      'Başvuru Numarası': appNo,
+      'Marka Adı': item.markName || '',
+      'Başvuru Tarihi': appDate,
+      'Koruma Tarihi': protDate,
+      'Tescil Numarası': regNoRaw || null,
+      'Tescil Tarihi': gazzeteDate || null,
+      'Bülten Numarası': bulletinNo || null,
+      'Bülten Tarihi': bulletinDate || null,
+      'Gazete Numarası': item.gazzeteNumber || null,
+      'Gazete Tarihi': gazzeteDate || null,
+      'Durumu': displayStatus,
+      'Karar': rawState,
+      'Nice Sınıfları': cleanedNice
+    },
+    goodsAndServicesByClass,
+    transactions: txList
+  };
+}
+
+async function fetchAllOptsClientRecords(clientNo) {
+  const PAGE_SIZE = 50;
+  let recordCount = PAGE_SIZE;
+  let pageNo = 0;
+  let totalElements = 0;
+  let totalPages = 1;
+  let completedCount = 0;
+
+  let firstResp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/search', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Accept': 'application/json, text/plain, */*',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ clientNo: String(clientNo).trim(), pageNo: 0, recordCount })
+  });
+
+  if (!firstResp.ok) {
+    recordCount = 10;
+    firstResp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/search', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Accept': 'application/json, text/plain, */*',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ clientNo: String(clientNo).trim(), pageNo: 0, recordCount })
+    });
+  }
+
+  if (!firstResp.ok) {
+    throw new Error(`OPTS API yanıt vermedi (HTTP ${firstResp.status}). Lütfen e-Devlet oturumunuzun açık olduğundan emin olun.`);
+  }
+
+  const firstJson = await firstResp.json();
+  if (!firstJson?.success || !firstJson?.data) {
+    throw new Error('OPTS sorgu sonucu alınamadı veya oturum süresi doldu.');
+  }
+
+  const firstData = firstJson.data;
+  const firstItems = Array.isArray(firstData.content) ? firstData.content : [];
+  totalElements = typeof firstData.totalElements === 'number' ? firstData.totalElements : firstItems.length;
+  totalPages = typeof firstData.totalPages === 'number' ? firstData.totalPages : 1;
+
+  if (totalElements === 0 || firstItems.length === 0) {
+    sendToOpener('HATA_KISI', { message: `Kişi numarası (${clientNo}) için TÜRKPATENT'te kayıtlı marka bulunamadı.` });
+    return;
+  }
+
+  sendToOpener('SORGU_BASLADI', { total: totalElements });
+
+  const firstBatch = firstItems.map(mapOptsSearchItemToIPGate);
+  completedCount += firstBatch.length;
+  const isOnlyPage = firstData.last === true || totalPages <= 1 || completedCount >= totalElements;
+
+  sendToOpener('BATCH_VERI_GELDI_KISI', {
+    batch: firstBatch,
+    isLastBatch: isOnlyPage,
+    totalCompleted: completedCount,
+    totalExpected: totalElements
+  });
+
+  if (isOnlyPage) return;
+
+  for (pageNo = 1; pageNo < totalPages; pageNo++) {
+    await sleep(250);
+    const resp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/search', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Accept': 'application/json, text/plain, */*',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ clientNo: String(clientNo).trim(), pageNo, recordCount })
+    });
+
+    if (!resp.ok) {
+      throw new Error(`Sayfa ${pageNo + 1} çekilirken hata oluştu (HTTP ${resp.status}).`);
+    }
+
+    const pageJson = await resp.json();
+    const pageData = pageJson?.data || {};
+    const pageItems = Array.isArray(pageData.content) ? pageData.content : [];
+    const mappedBatch = pageItems.map(mapOptsSearchItemToIPGate);
+    completedCount += mappedBatch.length;
+
+    const isLast = pageData.last === true || pageNo >= totalPages - 1 || completedCount >= totalElements;
+    sendToOpener('BATCH_VERI_GELDI_KISI', {
+      batch: mappedBatch,
+      isLastBatch: isLast,
+      totalCompleted: completedCount,
+      totalExpected: totalElements
+    });
+
+    if (isLast) break;
+  }
+}
+
+function showOptsBanner(text, bgColor = '#1e3c72') {
+  let banner = document.getElementById('ipgate-opts-kisi-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'ipgate-opts-kisi-banner';
+    banner.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:999999;padding:12px 18px;border-radius:10px;color:#fff;font-family:Segoe UI,sans-serif;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,0.22);transition:all .25s;';
+    document.body.appendChild(banner);
+  }
+  banner.style.background = bgColor;
+  banner.textContent = text;
+}
+
+async function runOptsClientNoFlow(clientNo) {
+  const cleanNo = String(clientNo || '').trim();
+  if (!cleanNo || isOptsClientSearchRunning) return;
+
+  isOptsClientSearchRunning = true;
+  log('🚀 Yeni OPTS Kişi Numarası sorgusu başlatılıyor:', cleanNo);
+
+  try {
+    const kisiInput = await waitFor(
+      'input[placeholder*="Kişi Numarası" i], input[placeholder*="Müşteri Numarası" i]',
+      { timeout: 12000 }
+    ).catch(() => null);
+
+    if (!kisiInput) {
+      isOptsClientSearchRunning = false;
+      return;
+    }
+
+    chrome.runtime?.sendMessage?.({ type: 'CONSUME_PENDING_KISI_QUERY' });
+
+    showOptsBanner(`🔄 IPGate: Kişi No (${cleanNo}) sorgulanıyor ve aktarılıyor...`, '#1e3c72');
+
+    kisiInput.focus();
+    setReactInputValue(kisiInput, cleanNo);
+    await sleep(150);
+
+    const sorgulaBtn = Array.from(document.querySelectorAll('button')).find(
+      (b) => /sorgula/i.test((b.textContent || '').trim())
+    );
+    if (sorgulaBtn && !sorgulaBtn.disabled) {
+      click(sorgulaBtn);
+    } else {
+      pressEnter(kisiInput);
+    }
+
+    await fetchAllOptsClientRecords(cleanNo);
+
+    showOptsBanner(`✅ IPGate: Kişi No (${cleanNo}) verileri başarıyla IPGate'e aktarıldı!`, '#16a34a');
+    setTimeout(() => {
+      document.getElementById('ipgate-opts-kisi-banner')?.remove();
+    }, 5000);
+  } catch (error) {
+    err('❌ OPTS Kişi No sorgu hatası:', error);
+    showOptsBanner(`❌ IPGate Hatası: ${error.message}`, '#dc2626');
+    sendToOpener('HATA_KISI', { message: error.message || 'OPTS Kişi No sorgusu sırasında hata oluştu.' });
+  } finally {
+    isOptsClientSearchRunning = false;
+  }
+}
+
+async function checkAndRunPendingOptsClientQuery() {
+  if (window.top !== window) return;
+  if (!/^https:\/\/opts\.turkpatent\.gov\.tr/i.test(window.location.href)) return;
+
+  let hashKisi = null;
+  const hashMatch = (window.location.hash || '').match(/kisi=([^&]+)/i);
+  if (hashMatch && hashMatch[1]) {
+    hashKisi = decodeURIComponent(hashMatch[1]).trim();
+  }
+
+  let pendingKisi = null;
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: 'GET_PENDING_KISI_QUERY' });
+    if (resp?.pending?.ownerId) {
+      pendingKisi = String(resp.pending.ownerId).trim();
+    }
+  } catch (_) {}
+
+  const targetClientNo = hashKisi || pendingKisi;
+  if (!targetClientNo) return;
+
+  const path = window.location.pathname || '';
+
+  if (!path.includes('/trademark-search')) {
+    const cards = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6, div, span'));
+    const researchCard = cards.find((el) => (el.textContent || '').trim() === 'Marka Araştırma');
+    if (researchCard) {
+      showOptsBanner(`🔐 IPGate: Bekleyen Kişi No (${targetClientNo}) için Marka Araştırma açılıyor...`, '#2563eb');
+      const clickableCard = researchCard.closest('a, button, [role="button"], div[class*="card" i], div[style*="cursor"]') || researchCard;
+      click(clickableCard);
+      setTimeout(() => {
+        if (!window.location.pathname.includes('/trademark-search')) {
+          window.location.href = 'https://opts.turkpatent.gov.tr/trademark-search';
+        }
+      }, 900);
+    }
+    return;
+  }
+
+  const runKey = `${path}::${targetClientNo}`;
+  if (lastProcessedOptsClientKey === runKey || isOptsClientSearchRunning) return;
+  lastProcessedOptsClientKey = runKey;
+
+  if (hashKisi) {
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    } catch (_) {}
+  }
+
+  await runOptsClientNoFlow(targetClientNo);
+}
+
+if (/^https:\/\/opts\.turkpatent\.gov\.tr/i.test(window.location.href) && window.top === window) {
+  setTimeout(checkAndRunPendingOptsClientQuery, 600);
+  let lastWatchedHref = window.location.href;
+  setInterval(() => {
+    if (window.location.href !== lastWatchedHref) {
+      lastWatchedHref = window.location.href;
+      setTimeout(checkAndRunPendingOptsClientQuery, 600);
+    } else if (window.location.pathname.includes('/trademark-search') && !isOptsClientSearchRunning && !lastProcessedOptsClientKey) {
+      checkAndRunPendingOptsClientQuery();
+    }
+  }, 1200);
+}
+
+})();

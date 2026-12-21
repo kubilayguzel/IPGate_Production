@@ -440,13 +440,38 @@ async function handleQuery() {
   if (basvuruNo && !sahipNo) {
     _showBlock(loadingEl);
     _hideBlock(singleResultContainer);
+    _hideBlock(_el('bulkResultsContainer'));
     _hideBlock(relatedPartyContainer);
     window.open(`https://opts.turkpatent.gov.tr/trademark#bn=${encodeURIComponent(basvuruNo)}`, '_blank');
   } else if (sahipNo && !basvuruNo) {
+    currentOwnerResults = [];
+    const tbody = _el('bulkResultsBody');
+    if (tbody) tbody.innerHTML = '';
+    const saveBtn = _el('savePortfolioBtn');
+    if (saveBtn) saveBtn.disabled = true;
+
     _showBlock(bulkLoadingEl || loadingEl);
+    const loadingText = bulkLoadingEl?.querySelector('span.ml-2');
+    if (loadingText) {
+      loadingText.innerHTML = `<strong>OPTS açıldı (${sahipNo}).</strong> e-Devlet girişi gerekiyorsa tamamlayıp <em>Marka Araştırma</em> ekranına geçin; sorgu otomatik başlayacaktır...`;
+    }
     _hideBlock(singleResultContainer);
+    _hideBlock(_el('bulkResultsContainer'));
     _hideBlock(relatedPartyContainer);
-    window.open(`https://www.turkpatent.gov.tr/arastirma-yap?form=trademark&auto_query=${encodeURIComponent(sahipNo)}&query_type=sahip&source=${encodeURIComponent(window.location.origin)}`, '_blank');
+
+    // 1) Köprü content script (ipgate_bridge.js) üzerinden eklenti hafızasına sahipNo'yu kaydet (e-Devlet yönlendirmesinde kaybolmaması için)
+    window.postMessage({
+      source: 'ipgate-page',
+      type: 'REGISTER_PENDING_KISI_QUERY',
+      ownerId: sahipNo,
+      origin: window.location.origin
+    }, '*');
+
+    // 2) Doğrudan yeni OPTS Marka Araştırma ekranını aç (oturum açıksa direkt çalışır, kapalıysa e-Devlet sonrası eklenti yakalar)
+    window.open(
+      `https://opts.turkpatent.gov.tr/trademark-search#kisi=${encodeURIComponent(sahipNo)}&source=${encodeURIComponent(window.location.origin)}`,
+      '_blank'
+    );
   } else {
     alert('Lütfen sadece bir alan doldurun.');
   }

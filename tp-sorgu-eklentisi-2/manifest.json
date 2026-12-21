@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Evreka IP - TÜRKPATENT Sorgu Yardımcısı",
-  "version": "2.2.13",
+  "version": "2.3.1",
   "description": "Evreka IP uygulamasından TÜRKPATENT üzerinde otomatik sorgulama yapar.",
-  "permissions": [],
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
   "host_permissions": [
     "*://arastirma.turkpatent.gov.tr/*",
     "*://webim.turkpatent.gov.tr/*",
@@ -17,7 +20,16 @@
     {
       "matches": [
         "*://www.turkpatent.gov.tr/arastirma-yap*",
-        "*://opts.turkpatent.gov.tr/*"
+        "*://opts.turkpatent.gov.tr/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://kubilayguzel.github.io/*",
+        "https://ip-manager-production-aab4b.web.app/*",
+        "https://ip-manager-production-aab4b.firebaseapp.com/*",
+        "https://ipgate-31bd2.web.app/*",
+        "https://ipgate-31bd2.firebaseapp.com/*",
+        "https://ipgate.evrekagroup.com/*",
+        "https://ipgate-supa-test.web.app/*"
       ],
       "js": [
         "content_script.js"
@@ -41,8 +53,12 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["inject.js"],
-      "matches": ["*://*.turkpatent.gov.tr/*"]
+      "resources": [
+        "inject.js"
+      ],
+      "matches": [
+        "*://*.turkpatent.gov.tr/*"
+      ]
     }
   ]
 }

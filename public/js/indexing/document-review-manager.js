@@ -1615,15 +1615,12 @@ export class DocumentReviewManager {
                 const opponentsSummary = decisions
                     .map(d => `${d.opponentName}: ${decisionLabels[d.decisionTypeId] || d.decisionTypeId}`)
                     .join(' | ');
-                const consolidatedNoteTag = `[Birleşik İtiraz Özeti: ${opponentsSummary}]
-[Kümülatif Akıbet: ${cumulativeLabel} (${effectiveChildTypeId})]`;
+                const consolidatedNoteTag = `[Birleşik İtiraz Özeti: ${opponentsSummary}]\n[Kümülatif Akıbet: ${cumulativeLabel} (${effectiveChildTypeId})]`;
 
                 for (const item of decisions) {
                     const itemTypeObj = this.allTransactionTypes.find(t => String(t.id) === String(item.decisionTypeId)) || childTypeObj;
                     let itemNote = notes || '';
-                    itemNote += (itemNote ? '
-' : '') + `[Kaynak İşlem: 20]
-${consolidatedNoteTag}`;
+                    itemNote += (itemNote ? '\n' : '') + `[Kaynak İşlem: 20]\n${consolidatedNoteTag}`;
 
                     const itemTxData = {
                         type: item.decisionTypeId,
@@ -1648,8 +1645,7 @@ ${consolidatedNoteTag}`;
                     try {
                         const { data: pRow } = await supabase.from('transactions').select('note').eq('id', item.parentTxId).maybeSingle();
                         const existingPNote = pRow?.note || '';
-                        const nextPNote = existingPNote ? `${existingPNote}
-[Sonuç İşlemi: ${item.decisionTypeId}]` : `[Sonuç İşlemi: ${item.decisionTypeId}]`;
+                        const nextPNote = existingPNote ? `${existingPNote}\n[Sonuç İşlemi: ${item.decisionTypeId}]` : `[Sonuç İşlemi: ${item.decisionTypeId}]`;
                         await supabase.from('transactions').update({ note: nextPNote }).eq('id', item.parentTxId);
                     } catch (_) {}
                 }
@@ -1663,8 +1659,7 @@ ${consolidatedNoteTag}`;
             } else {
                 let systemNote = notes || '';
                 if (origParentTypeId) {
-                    systemNote += systemNote ? `
-[Kaynak İşlem: ${origParentTypeId}]` : `[Kaynak İşlem: ${origParentTypeId}]`;
+                    systemNote += systemNote ? `\n[Kaynak İşlem: ${origParentTypeId}]` : `[Kaynak İşlem: ${origParentTypeId}]`;
                 }
 
                 const transactionData = {

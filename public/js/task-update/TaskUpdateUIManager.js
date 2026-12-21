@@ -40,10 +40,16 @@ export class TaskUpdateUIManager {
     }
 
     _resolveIpStatusLabel(ipType, statusVal) {
-        if (!statusVal) return '-';
+        if (!statusVal) return '';
+        const extraMap = {
+            published_in_bulletin: 'Bültende Yayınlandı',
+            third_party: '',
+            active: 'Aktif'
+        };
+        if (Object.prototype.hasOwnProperty.call(extraMap, statusVal)) return extraMap[statusVal];
         const list = STATUSES?.[ipType] || STATUSES?.trademark || [];
         const found = list.find(s => String(s.value) === String(statusVal));
-        return found ? found.text : statusVal;
+        return found ? found.text : '';
     }
 
     fillForm(task, users, transactionTypes = []) {
@@ -79,16 +85,7 @@ export class TaskUpdateUIManager {
             try { rawDetails = JSON.parse(rawDetails); } catch (_) { rawDetails = {}; }
         }
 
-        const oppOwnerWrapper = document.getElementById('oppositionOwnerWrapper');
-        const oppOwnerDisplay = document.getElementById('oppositionOwnerDisplay');
-        const effectiveOppOwner = task.oppositionOwner || task.opposedMarkOwner || rawDetails.opposed_mark_owner || '';
-
-        if (effectiveOppOwner && oppOwnerWrapper && oppOwnerDisplay) {
-            oppOwnerDisplay.textContent = effectiveOppOwner;
-            oppOwnerWrapper.style.display = 'block';
-        } else if (oppOwnerWrapper) {
-            oppOwnerWrapper.style.display = 'none';
-        }
+        // İtiraz Eden / Karşı Taraf üst özet kartından kaldırıldı
 
         this.populateStatusDropdown(task.status);
 
@@ -113,6 +110,17 @@ export class TaskUpdateUIManager {
         const users = this._lastUsers || [];
         const txTypes = this._lastTransactionTypes || [];
 
+        const editBtn = document.getElementById('toggleHeroEditBtn');
+        const drawer = document.getElementById('heroEditDrawer');
+        if (editBtn && drawer && !editBtn.dataset.bound) {
+            editBtn.dataset.bound = '1';
+            editBtn.addEventListener('click', () => {
+                const isHidden = drawer.style.display === 'none';
+                drawer.style.display = isHidden ? 'block' : 'none';
+            });
+            document.getElementById('taskDescription')?.addEventListener('input', () => this.refreshExecutiveSummaryFromInputs());
+        }
+
         let details = task.details || {};
         if (typeof details === 'string') {
             try { details = JSON.parse(details); } catch (_) { details = {}; }
@@ -127,22 +135,18 @@ export class TaskUpdateUIManager {
         const typeName = txTypeObj ? (txTypeObj.alias || txTypeObj.name) : (typeId ? `İş Tipi #${typeId}` : 'Görev');
 
         const idBadge = document.getElementById('heroTaskIdBadge');
-        const typeBadge = document.getElementById('heroTaskTypeBadge');
-        const statusBadge = document.getElementById('heroStatusBadge');
-        const priorityBadge = document.getElementById('heroPriorityBadge');
-        const titleEl = document.getElementById('heroTaskTitleDisplay');
-        const subEl = document.getElementById('heroTaskContextSubtitle');
+        const typeHeadingEl = document.getElementById('heroTaskTypeHeading');
+        const descPreviewEl = document.getElementById('heroTaskDescPreview');
 
         if (idBadge) idBadge.textContent = task.id ? `#${task.id}` : '#-';
-        if (typeBadge) {
-            typeBadge.innerHTML = `<i class="fas fa-layer-group mr-1"></i> ${this._esc(ipCatLabel ? `${ipCatLabel} · ${typeName}` : typeName)}`;
+        if (typeHeadingEl) {
+            typeHeadingEl.textContent = ipCatLabel ? `${ipCatLabel} · ${typeName}` : typeName;
         }
 
         const currentStatus = this.elements.status?.value || task.status || 'open';
         const statusObj = TASK_STATUSES.find(s => s.value === currentStatus);
-        if (statusBadge) {
-            statusBadge.textContent = statusObj ? statusObj.text : currentStatus;
-            statusBadge.className = 'tu-chip tu-chip-status ' + (
+        if (this.elements.status) {
+            this.elements.status.className = 'tu-inline-select tu-chip-status ' + (
                 currentStatus === 'completed' ? 'st-completed'
                 : currentStatus === 'cancelled' ? 'st-cancelled'
                 : currentStatus.includes('awaiting') || currentStatus === 'pending' ? 'st-pending'
@@ -151,27 +155,14 @@ export class TaskUpdateUIManager {
         }
 
         const currentPriority = this.elements.priority?.value || task.priority || 'medium';
-        const prioLabels = { low: 'Düşük Öncelik', medium: 'Orta Öncelik', high: 'Yüksek Öncelik', urgent: 'Acil' };
-        if (priorityBadge) {
-            priorityBadge.textContent = prioLabels[currentPriority] || currentPriority;
-            priorityBadge.className = `tu-chip tu-chip-priority pr-${currentPriority}`;
+        if (this.elements.priority) {
+            this.elements.priority.className = `tu-inline-select tu-chip-priority pr-${currentPriority}`;
         }
 
-        const liveTitle = this.elements.title?.value?.trim() || task.title || 'İş Detayı ve Düzenleme';
-        if (titleEl) titleEl.textContent = liveTitle;
-
-        if (subEl) {
-            const parts = [];
-            if (this._currentRenderedRecord) {
-                const r = this._currentRenderedRecord;
-                const rTitle = r.title || r.brandName || r.brand_name || r.brandText || '';
-                const rNo = r.applicationNumber || r.application_number || r.wipoIR || '';
-                if (rTitle) parts.push(`Varlık: ${rTitle}${rNo ? ` (${rNo})` : ''}`);
-            }
-            if (this._currentRenderedPerson?.name) {
-                parts.push(`İlgili Taraf: ${this._currentRenderedPerson.name}`);
-            }
-            subEl.textContent = parts.length ? parts.join('  •  ') : 'İşin kapsamını, bağlı varlık/taraf bilgilerini ve evraklarını buradan yönetebilirsiniz.';
+        const liveDesc = this.elements.desc?.value?.trim() ?? task.description ?? '';
+        if (descPreviewEl) {
+            descPreviewEl.textContent = liveDesc || '';
+            descPreviewEl.style.display = liveDesc ? 'block' : 'none';
         }
 
         const assignedUser = users.find(u => u.id === task.assignedTo_uid);
@@ -212,20 +203,17 @@ export class TaskUpdateUIManager {
 
         const offRaw = this.elements.dueDate?.value || task.officialDueDate || task.official_due_date;
         const boxEl = document.getElementById('heroDeadlineBox');
-        const offDateEl = document.getElementById('heroOfficialDateText');
         const cdEl = document.getElementById('heroCountdownText');
 
-        if (boxEl && offDateEl && cdEl) {
+        if (boxEl && cdEl) {
             boxEl.classList.remove('is-overdue', 'is-soon', 'is-safe');
             if (!offRaw) {
-                offDateEl.textContent = 'Belirtilmemiş';
-                cdEl.textContent = 'Resmi süre kaydı yok';
+                cdEl.textContent = 'Resmi süre yok';
             } else {
                 const due = new Date(offRaw);
                 due.setHours(0, 0, 0, 0);
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
-                offDateEl.textContent = this._fmtTRDate(due);
 
                 if (currentStatus === 'completed' || currentStatus === 'cancelled') {
                     cdEl.textContent = statusObj ? statusObj.text : 'Kapalı İş';
@@ -534,17 +522,18 @@ export class TaskUpdateUIManager {
 
         const title = record.title || record.brandName || record.brand_name || record.brandText || 'İsimsiz Varlık';
         const appNo = record.applicationNumber || record.application_number || record.wipoIR || record.aripoIR || '-';
-        const regNo = record.registrationNumber || record.registration_number || record.wipoIR || record.aripoIR || '-';
-        const appDate = this._fmtTRDate(record.applicationDate || record.application_date);
-        const renDate = this._fmtTRDate(record.renewalDate || record.renewal_date);
+        const regNo = record.registrationNumber || record.registration_number || '';
+        const appDateRaw = record.applicationDate || record.application_date;
+        const appDate = appDateRaw ? this._fmtTRDate(appDateRaw) : '';
         const origin = record.origin || 'TÜRKPATENT';
         const country = record.country || record.country_code || 'TR';
         const statusText = this._resolveIpStatusLabel(ipType, record.status);
-        const applicantName = record.applicantName && record.applicantName !== '-'
+
+        const rawApplicant = record.applicantName && record.applicantName !== '-'
             ? record.applicantName
             : (Array.isArray(record.applicants) && record.applicants.length
                 ? record.applicants.map(a => a.name).filter(Boolean).join(', ')
-                : '-');
+                : '');
 
         const niceList = Array.isArray(record.niceClasses)
             ? record.niceClasses
@@ -552,13 +541,13 @@ export class TaskUpdateUIManager {
 
         const imgUrl = record.brandImageUrl || record.brand_image_url || '';
         const thumbHtml = imgUrl
-            ? `<img src="${this._esc(imgUrl)}" alt="${this._esc(title)}" onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\\'fas fa-image text-muted fa-lg\\'></i>';">`
+            ? `<img src="${this._esc(imgUrl)}" alt="${this._esc(title)}" onerror="this.parentElement.classList.remove('has-zoom'); this.style.display='none'; this.parentElement.innerHTML='<i class=\'fas fa-image text-muted fa-lg\'></i>';">`
             : `<i class="fas fa-shield-alt text-muted fa-lg"></i>`;
 
         const sourceMarkHtml = sourceRecord ? `
             <div class="tu-source-mark-box">
                 <i class="fas fa-anchor mr-1"></i>
-                <strong>Dayanak (Mesnet) Markamız:</strong>
+                <strong>Dayanak Markamız:</strong>
                 ${this._esc(sourceRecord.title || sourceRecord.brandText || '-')}
                 <span class="ml-1">(${this._esc(sourceRecord.applicationNumber || sourceRecord.wipoIR || '-')})</span>
                 <a href="portfolio-detail.html?id=${encodeURIComponent(sourceRecord.id)}" target="_blank" class="ml-2 font-weight-bold text-success">
@@ -569,56 +558,38 @@ export class TaskUpdateUIManager {
         display.innerHTML = `
             <div class="tu-asset-card">
                 <div class="tu-asset-top">
-                    <div class="tu-asset-thumb">${thumbHtml}</div>
+                    <div class="tu-asset-thumb ${imgUrl ? 'has-zoom' : ''}" title="${imgUrl ? 'Büyütmek için üzerine gelin' : ''}">${thumbHtml}</div>
                     <div class="tu-asset-main">
                         <div class="tu-asset-badges">
                             <span class="tu-mini-badge ${isThirdParty ? 'tu-badge-third' : 'tu-badge-self'}">
-                                <i class="fas ${isThirdParty ? 'fa-crosshairs' : 'fa-briefcase'}"></i>
-                                ${isThirdParty ? '3. Taraf / Rakip Dosyası' : 'Müvekkil Portföyü'}
+                                ${isThirdParty ? '3. Taraf / Rakip' : 'Portföy'}
                             </span>
                             <span class="tu-mini-badge tu-badge-origin">${this._esc(typeLabelMap[ipType] || 'Varlık')} · ${this._esc(origin)}${country && country !== 'TR' ? ` (${this._esc(country)})` : ''}</span>
-                            ${statusText && statusText !== '-' ? `<span class="tu-mini-badge tu-badge-status">${this._esc(statusText)}</span>` : ''}
+                            ${statusText ? `<span class="tu-mini-badge tu-badge-status">${this._esc(statusText)}</span>` : ''}
                         </div>
                         <h4 class="tu-asset-title">${this._esc(title)}</h4>
-                        <div class="tu-asset-owner-line">
-                            <i class="fas fa-building mr-1 text-muted"></i> Sahip: ${this._esc(applicantName)}
+                        <div class="tu-compact-meta">
+                            <span>Başvuru No: <strong id="displayAppNumber">${this._esc(appNo)}</strong></span>
+                            ${appDate && appDate !== '-' ? `<span>Tarih: <strong>${this._esc(appDate)}</strong></span>` : ''}
+                            ${regNo && regNo !== appNo ? `<span>Tescil: <strong>${this._esc(regNo)}</strong></span>` : ''}
+                            ${rawApplicant ? `<span>Sahip: <strong>${this._esc(rawApplicant)}</strong></span>` : ''}
                         </div>
+                        ${niceList.length > 0 ? `
+                        <div class="mt-2 d-flex align-items-center flex-wrap" style="gap: 4px;">
+                            <span class="small text-muted font-weight-bold mr-1">Sınıflar:</span>
+                            ${niceList.map(c => `<span class="tu-nice-pill">${this._esc(c)}</span>`).join('')}
+                        </div>` : ''}
                     </div>
                 </div>
-
-                <div class="tu-kv-grid">
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Başvuru / IR No</span>
-                        <span class="tu-kv-val" id="displayAppNumber">${this._esc(appNo)}</span>
-                    </div>
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Başvuru Tarihi</span>
-                        <span class="tu-kv-val">${this._esc(appDate)}</span>
-                    </div>
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Tescil Numarası</span>
-                        <span class="tu-kv-val">${this._esc(regNo)}</span>
-                    </div>
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Koruma / Yenileme</span>
-                        <span class="tu-kv-val">${this._esc(renDate)}</span>
-                    </div>
-                </div>
-
-                ${niceList.length > 0 ? `
-                <div class="tu-nice-wrap">
-                    <span class="tu-kv-label mb-0 mr-2">Nice Sınıfları:</span>
-                    ${niceList.map(c => `<span class="tu-nice-pill">${this._esc(c)}</span>`).join('')}
-                </div>` : ''}
 
                 ${sourceMarkHtml}
 
                 <div class="tu-card-actions-footer">
-                    <a href="portfolio-detail.html?id=${encodeURIComponent(record.id)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3" style="font-size: 0.78rem;">
-                        <i class="fas fa-external-link-alt mr-1"></i> Portföy Detayını Aç
+                    <a href="portfolio-detail.html?id=${encodeURIComponent(record.id)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-pill px-3" style="font-size: 0.76rem;">
+                        <i class="fas fa-external-link-alt mr-1"></i> Portföy Detayı
                     </a>
-                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" id="removeIpRecordBtn" style="${isLocked ? 'display:none;' : ''} font-size: 0.78rem;">
-                        <i class="fas fa-unlink mr-1"></i> Bağlantıyı Kaldır
+                    <button type="button" class="btn btn-sm btn-link text-danger p-0" id="removeIpRecordBtn" style="${isLocked ? 'display:none;' : ''} font-size: 0.78rem;">
+                        <i class="fas fa-unlink mr-1"></i>Kaldır
                     </button>
                 </div>
             </div>`;
@@ -651,15 +622,12 @@ export class TaskUpdateUIManager {
         const name = person.name || 'İsimsiz Taraf';
         const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toLocaleUpperCase('tr-TR') || '').join('') || 'M';
         const isForeign = String(person.nationalityType || '').toLowerCase() === 'foreign' || (person.countryCode && !['TR', 'TUR'].includes(String(person.countryCode).toUpperCase()));
-        const personTypeLabel = String(person.type || '').toLowerCase() === 'individual' ? 'Gerçek Kişi' : 'Tüzel Kişi / Firma';
-        const taxIdentity = person.taxNo || person.tckn || '-';
-        const taxOffice = person.taxOffice || '-';
-        const locationParts = [person.district, person.province, person.countryCode].filter(Boolean).join(' / ') || '-';
+        const taxIdentity = person.taxNo || person.tckn || '';
 
         const flags = [];
-        if (person.is_evaluation_required) flags.push('<span class="tu-flag-pill"><i class="fas fa-clipboard-check mr-1"></i>Değerlendirme İşi Zorunlu</span>');
-        if (person.requires_sas_code) flags.push('<span class="tu-flag-pill"><i class="fas fa-barcode mr-1"></i>SAS / Sipariş Kodu Zorunlu</span>');
-        if (person.has_tevkifat) flags.push('<span class="tu-flag-pill"><i class="fas fa-percent mr-1"></i>Tevkifatlı Fatura</span>');
+        if (person.is_evaluation_required) flags.push('<span class="tu-flag-pill"><i class="fas fa-clipboard-check mr-1"></i>Değerlendirme Zorunlu</span>');
+        if (person.requires_sas_code) flags.push('<span class="tu-flag-pill"><i class="fas fa-barcode mr-1"></i>SAS Kodu Zorunlu</span>');
+        if (person.has_tevkifat) flags.push('<span class="tu-flag-pill"><i class="fas fa-percent mr-1"></i>Tevkifatlı</span>');
 
         display.innerHTML = `
             <div class="tu-party-card">
@@ -667,43 +635,24 @@ export class TaskUpdateUIManager {
                     <div class="tu-party-avatar">${this._esc(initials)}</div>
                     <div class="tu-asset-main">
                         <div class="tu-asset-badges">
-                            <span class="tu-mini-badge tu-badge-self">${this._esc(personTypeLabel)}</span>
                             <span class="tu-mini-badge tu-badge-origin">
                                 <i class="fas ${isForeign ? 'fa-globe' : 'fa-flag'}"></i>
                                 ${isForeign ? 'Yabancı Müvekkil' : 'Yerli Müvekkil'}
                             </span>
+                            ${flags.join('')}
                         </div>
                         <h4 class="tu-asset-title">${this._esc(name)}</h4>
-                        <div class="tu-asset-owner-line">
-                            ${person.email ? `<i class="far fa-envelope mr-1"></i>${this._esc(person.email)}` : '<span class="text-muted">E-posta kayıtlı değil</span>'}
+                        <div class="tu-compact-meta">
+                            ${person.email ? `<span><i class="far fa-envelope text-muted mr-1"></i>${this._esc(person.email)}</span>` : ''}
+                            ${person.phone ? `<span><i class="fas fa-phone-alt text-muted mr-1"></i>${this._esc(person.phone)}</span>` : ''}
+                            ${taxIdentity ? `<span>VKN/TCKN: <strong>${this._esc(taxIdentity)}</strong></span>` : ''}
                         </div>
                     </div>
                 </div>
 
-                <div class="tu-kv-grid">
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">VKN / TCKN</span>
-                        <span class="tu-kv-val">${this._esc(taxIdentity)}</span>
-                    </div>
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Vergi Dairesi</span>
-                        <span class="tu-kv-val">${this._esc(taxOffice)}</span>
-                    </div>
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Telefon</span>
-                        <span class="tu-kv-val">${this._esc(person.phone || '-')}</span>
-                    </div>
-                    <div class="tu-kv-item">
-                        <span class="tu-kv-label">Konum / TPE No</span>
-                        <span class="tu-kv-val">${this._esc(person.tpeNo ? `TPE: ${person.tpeNo}` : locationParts)}</span>
-                    </div>
-                </div>
-
-                ${flags.length ? `<div class="tu-party-flags">${flags.join('')}</div>` : ''}
-
                 <div class="tu-card-actions-footer justify-content-end">
-                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" id="removeRelatedPartyBtn" style="${isLocked ? 'display:none;' : ''} font-size: 0.78rem;">
-                        <i class="fas fa-unlink mr-1"></i> Tarafı Kaldır
+                    <button type="button" class="btn btn-sm btn-link text-danger p-0" id="removeRelatedPartyBtn" style="${isLocked ? 'display:none;' : ''} font-size: 0.78rem;">
+                        <i class="fas fa-unlink mr-1"></i>Kaldır
                     </button>
                 </div>
             </div>`;

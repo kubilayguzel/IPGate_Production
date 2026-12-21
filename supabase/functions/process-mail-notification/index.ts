@@ -398,8 +398,15 @@ serve(async (req: Request) => {
         `;
     }
 
-    // 🔥 DİNAMİK GÖNDERİCİ VE YANITLAMA (REPLY-TO) AYARLARI
-    const systemEmail = "info@evrekagroup.com"; 
+    // 🔥 DİNAMİK GÖNDERİCİ, YANITLAMA (REPLY-TO) VE SUPABASE SECRET SMTP AYARLARI
+    const smtpUser = (Deno.env.get("SMTP_USER") || "info@evrekagroup.com").trim();
+    const smtpPass = (Deno.env.get("SMTP_PASS") || "").replace(/\s+/g, "");
+
+    if (!smtpPass) {
+      throw new Error("SMTP_PASS ortam değişkeni tanımlı değil. Lütfen Supabase Secrets üzerinden 16 haneli Google Uygulama Şifresini ekleyin.");
+    }
+
+    const systemEmail = smtpUser;
     const replyToAddress = "selcanakoglu@evrekagroup.com"; 
     let senderName = "IPGATE - EVREKA GROUP";
 
@@ -422,8 +429,8 @@ serve(async (req: Request) => {
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
-        user: "info@evrekagroup.com", 
-        pass: "urpl kfoj idye jgyp" 
+        user: smtpUser,
+        pass: smtpPass,
       },
     });
 

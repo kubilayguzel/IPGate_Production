@@ -349,88 +349,317 @@ function renderSingleResult(data) {
     if(saveBtn) saveBtn.disabled = false; 
 }
 
+let isSavingToPortfolio = false;
+
+function normalizeCompareAppNo(val) {
+  return String(val || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
+}
+
+function getRecordAppNo(rec) {
+  return String(rec?.applicationNumber || rec?.details?.['Başvuru Numarası'] || '').trim();
+}
+
+async function findExistingDuplicatesInDb(records) {
+  const rawAppNos = Array.from(new Set(records.map(getRecordAppNo).filter(Boolean)));
+  if (rawAppNos.length === 0) return new Map();
+
+  const queryCandidates = new Set();
+  rawAppNos.forEach((no) => {
+    queryCandidates.add(no);
+    queryCandidates.add(no.replace(/\s+/g, '/'));
+    queryCandidates.add(no.replace(/\//g, ' '));
+  });
+
+  const candidateList = Array.from(queryCandidates).filter(Boolean);
+  const existingByNorm = new Map();
+
+  for (let i = 0; i < candidateList.length; i += 100) {
+    const chunk = candidateList.slice(i, i + 100);
+    const { data, error } = await supabase
+      .from('ip_records')
+      .select('id, application_number, record_owner_type')
+      .in('application_number', chunk);
+
+    if (!error && Array.isArray(data)) {
+      data.forEach((row) => {
+        const n = normalizeCompareAppNo(row.application_number);
+        if (n && !existingByNorm.has(n)) {
+          existingByNorm.set(n, row);
+        }
+      });
+    }
+  }
+
+  return existingByNorm;
+}
+
+function showTransferSummaryModal({ successCount, skippedRecords, failCount }) {
+  const existingModal = document.getElementById('tpTransferDuplicateModal');
+  if (existingModal) existingModal.remove();
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const skippedRowsHtml = skippedRecords.map((r, idx) => {
+    const ownerBadge = r.existingOwnerType === 'third_party'
+      ? '<span class="badge badge-danger">3. Taraf / Rakip</span>'
+      : '<span class="badge badge-success">Portföy (Self)</span>';
+    return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><strong>${esc(r.appNo || '-')}</strong></td>
+        <td>${esc(r.brandName || '-')}</td>
+        <td>${ownerBadge}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const modalHtml = `
+    <div class="modal fade" id="tpTransferDuplicateModal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content" style="border-radius: 16px; overflow: hidden; border: none; box-shadow: 0 15px 40px rgba(0,0,0,0.2);">
+          <div class="modal-header" style="background: #fff8e6; border-bottom: 1px solid #fde68a;">
+            <h5 class="modal-title font-weight-bold" style="color: #92400e;">
+              <i class="fas fa-exclamation-triangle text-warning mr-2"></i>Aktarım Özeti ve Mükerrer Kayıt Uyarısı
+            </h5>
+            <button type="button" class="close" data-dismiss="modal" aria-label="Kapat">
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
+          <div class="modal-body p-4">
+            <div class="d-flex flex-wrap mb-3" style="gap: 10px;">
+              <div class="px-3 py-2 rounded" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-weight: 600;">
+                <i class="fas fa-check-circle mr-1"></i> Yeni Aktarılan: <strong>${successCount}</strong>
+              </div>
+              <div class="px-3 py-2 rounded" style="background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-weight: 600;">
+                <i class="fas fa-ban mr-1"></i> Sistemde Mevcut (Atlanan): <strong>${skippedRecords.length}</strong>
+              </div>
+              ${failCount > 0 ? `
+              <div class="px-3 py-2 rounded" style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-weight: 600;">
+                <i class="fas fa-times-circle mr-1"></i> Hata Alınan: <strong>${failCount}</strong>
+              </div>` : ''}
+            </div>
+
+            <p class="text-muted small mb-2">
+              Aşağıdaki <strong>${skippedRecords.length}</strong> kayıt IPGATE veritabanında zaten kayıtlı olduğu için mükerrerlik oluşmaması adına tekrar aktarılmadı:
+            </p>
+
+            <div class="table-responsive" style="max-height: 280px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 10px;">
+              <table class="table table-sm table-striped mb-0">
+                <thead style="background: #f8fafc; position: sticky; top: 0;">
+                  <tr>
+                    <th style="width: 45px;">#</th>
+                    <th>Başvuru No</th>
+                    <th>Marka Adı</th>
+                    <th>Mevcut Kayıt Tipi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${skippedRowsHtml}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-primary px-4" data-dismiss="modal">Tamam</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+  if (window.$ && typeof window.$('#tpTransferDuplicateModal').modal === 'function') {
+    window.$('#tpTransferDuplicateModal').modal('show');
+  } else {
+    alert(`Yeni Aktarılan: ${successCount}\nZaten Mevcut (Atlanan): ${skippedRecords.length} (${skippedRecords.map(x => x.appNo).join(', ')})`);
+  }
+}
+
 async function handleSaveToPortfolio() {
+  if (isSavingToPortfolio) return;
+
   const checkedBoxes = document.querySelectorAll('.record-checkbox:checked');
   if (checkedBoxes.length === 0) return alert('Kaydetmek için en az bir kayıt seçin.');
-  
+
   const selectedIndexes = Array.from(checkedBoxes).map(cb => parseInt(cb.dataset.index));
   const selectedRecords = selectedIndexes.map(index => currentOwnerResults[index]).filter(Boolean);
-  
-  // Seçilen tarafları al ve formata uygun hale getir
+  if (selectedRecords.length === 0) return alert('Kaydedilecek geçerli kayıt bulunamadı.');
+
   const relatedParties = selectedRelatedParties.map(person => ({ id: person.id, name: person.name, email: person.email || null }));
-  
+  const ownerType = document.querySelector('input[name="recordOwnerOption"]:checked').value;
+
+  const saveBtn = _el('savePortfolioBtn');
+  const cancelBtn = _el('cancelBtn');
+  const originalBtnHtml = saveBtn ? saveBtn.innerHTML : 'Portföye Kaydet';
+
+  isSavingToPortfolio = true;
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.innerHTML = `<span class="spinner-border spinner-border-sm mr-2" role="status" aria-hidden="true"></span>Mükerrer Kayıtlar Kontrol Ediliyor...`;
+  }
+  if (cancelBtn) cancelBtn.disabled = true;
+
+  const loader = (typeof window.showSimpleLoading === 'function')
+    ? window.showSimpleLoading(
+        'Mükerrer Kayıt Kontrolü Yapılıyor...',
+        'Seçilen başvurular mevcut portföy ile karşılaştırılıyor...'
+      )
+    : null;
+
   let successCount = 0;
-  
-    const ownerType = document.querySelector('input[name="recordOwnerOption"]:checked').value;
+  let failCount = 0;
+  const skippedRecords = [];
+
+  try {
+    const existingByNorm = await findExistingDuplicatesInDb(selectedRecords);
+    const seenInCurrentBatch = new Set();
+    const recordsToTransfer = [];
 
     for (const record of selectedRecords) {
-        try {
-            // Eğer third_party ise, seçilen kişileri (müvekkilleri) yollama
-            const partiesToPass = ownerType === 'third_party' ? [] : relatedParties;
-            const mappedRecord = await mapTurkpatentToIPRecord(record, partiesToPass);        
-            if (!mappedRecord) continue;
-            
-            // 🔥 YENİ: Kaydın sahiplik tipini (self veya third_party) ayarla
-            mappedRecord.recordOwnerType = ownerType;
-            
-            // 1. Ana Kaydı Oluştur
-            const result = await ipRecordsService.createRecordFromDataEntry(mappedRecord);
-            
-            if (result.success) {
-                // =======================================================
-                // 🔥 YENİ: SADECE SCRAPER'A ÖZEL TRANSACTION KAYDI
-                // Config'i bozmadan doğrudan bu sayfadan DB'ye yazıyoruz
-                // =======================================================
-                if (mappedRecord.transactions && mappedRecord.transactions.length > 0) {
-                    
-                    // SADECE "Başvuru" KELİMESİ GEÇEN İŞLEMLERİ FİLTRELE
-                    const applicationTransactions = mappedRecord.transactions.filter(tx => 
-                        (tx.description || '').toLowerCase().includes('başvuru')
-                    );
+      const appNo = getRecordAppNo(record);
+      const normNo = normalizeCompareAppNo(appNo);
 
-                    // Eğer filtreleme sonucu elimizde başvuru işlemi varsa veritabanına yaz
-                    if (applicationTransactions.length > 0) {
-                        const txRows = applicationTransactions.map(tx => {
-                            // Artık sadece başvuru işlemi geleceği için doğrudan tip 2 veriyoruz
-                            let typeId = '2'; // Sistemdeki "Marka Başvurusu" tip ID'si
+      if (normNo && existingByNorm.has(normNo)) {
+        const existingRow = existingByNorm.get(normNo);
+        skippedRecords.push({
+          appNo: appNo || existingRow.application_number,
+          brandName: record.brandName || record.details?.['Marka Adı'] || '-',
+          existingId: existingRow.id,
+          existingOwnerType: existingRow.record_owner_type || 'self'
+        });
+        continue;
+      }
 
-                            // Tarih formatını garantiye al
-                            let txDate = new Date().toISOString();
-                            if (tx.date) {
-                                const parsedDate = new Date(tx.date);
-                                if (!isNaN(parsedDate.getTime())) txDate = parsedDate.toISOString();
-                            }
+      if (normNo && seenInCurrentBatch.has(normNo)) {
+        skippedRecords.push({
+          appNo,
+          brandName: record.brandName || '-',
+          existingId: null,
+          existingOwnerType: ownerType
+        });
+        continue;
+      }
 
-                            return {
-                                id: crypto.randomUUID(),
-                                ip_record_id: result.id, // Supabase'in yeni ürettiği dosya ID'si
-                                transaction_type_id: typeId,
-                                description: tx.description || 'Marka Başvurusu',
-                                transaction_date: txDate,
-                                transaction_hierarchy: 'parent'
-                            };
-                        });
-                        
-                        // İşlemleri (Transactions) doğrudan veritabanına ekle
-                        const { error: txError } = await supabase.from('transactions').insert(txRows);
-                        if (txError) console.error("İşlem geçmişi yazılamadı:", txError);
-                    }
-                }
-                // =======================================================
-
-                successCount++;
-            } else {
-                console.error("Kayıt veritabanına yazılamadı:", result.error);
-            }
-        } catch (error) { console.error('Kayıt işlenirken hata:', error); }
+      if (normNo) seenInCurrentBatch.add(normNo);
+      recordsToTransfer.push(record);
     }
- 
-  alert(`${successCount} kayıt başarıyla portföye eklendi.`);
-  currentOwnerResults = [];
-  selectedRelatedParties = []; // Seçilenleri temizle
-  renderSelectedParties(); // Arayüzü temizle
-  if (singleResultInner) singleResultInner.innerHTML = '';
-  _hideBlock(singleResultContainer);
+
+    const totalToSave = recordsToTransfer.length;
+
+    if (totalToSave === 0 && skippedRecords.length > 0) {
+      if (loader) loader.hide();
+      showTransferSummaryModal({ successCount: 0, skippedRecords, failCount: 0 });
+      return;
+    }
+
+    for (let i = 0; i < totalToSave; i++) {
+      const record = recordsToTransfer[i];
+      const currentStep = i + 1;
+      const percent = Math.round((currentStep / totalToSave) * 100);
+      const labelTitle = record.brandName || record.applicationNumber || `Kayıt #${currentStep}`;
+      const appLabel = record.applicationNumber ? ` (${record.applicationNumber})` : '';
+      const skipNote = skippedRecords.length > 0 ? ` • ${skippedRecords.length} mevcut kayıt atlandı` : '';
+
+      if (loader && typeof loader.update === 'function') {
+        loader.update(
+          `Portföye Kaydediliyor (%${percent} — ${currentStep} / ${totalToSave})`,
+          `İşlenen: ${labelTitle}${appLabel}${skipNote}`
+        );
+      }
+      if (saveBtn) {
+        saveBtn.innerHTML = `<span class="spinner-border spinner-border-sm mr-2" role="status" aria-hidden="true"></span>Kaydediliyor (${currentStep} / ${totalToSave})...`;
+      }
+
+      try {
+        const partiesToPass = ownerType === 'third_party' ? [] : relatedParties;
+        const mappedRecord = await mapTurkpatentToIPRecord(record, partiesToPass);
+        if (!mappedRecord) {
+          failCount++;
+          continue;
+        }
+
+        mappedRecord.recordOwnerType = ownerType;
+
+        const result = await ipRecordsService.createRecordFromDataEntry(mappedRecord);
+
+        if (result.success) {
+          if (mappedRecord.transactions && mappedRecord.transactions.length > 0) {
+            const applicationTransactions = mappedRecord.transactions.filter(tx =>
+              (tx.description || '').toLowerCase().includes('başvuru')
+            );
+
+            if (applicationTransactions.length > 0) {
+              const txRows = applicationTransactions.map(tx => {
+                const typeId = '2';
+                let txDate = new Date().toISOString();
+                if (tx.date) {
+                  const parsedDate = new Date(tx.date);
+                  if (!isNaN(parsedDate.getTime())) txDate = parsedDate.toISOString();
+                }
+
+                return {
+                  id: crypto.randomUUID(),
+                  ip_record_id: result.id,
+                  transaction_type_id: typeId,
+                  description: tx.description || 'Marka Başvurusu',
+                  transaction_date: txDate,
+                  transaction_hierarchy: 'parent'
+                };
+              });
+
+              const { error: txError } = await supabase.from('transactions').insert(txRows);
+              if (txError) console.error('İşlem geçmişi yazılamadı:', txError);
+            }
+          }
+
+          successCount++;
+        } else {
+          failCount++;
+          console.error('Kayıt veritabanına yazılamadı:', result.error);
+        }
+      } catch (error) {
+        failCount++;
+        console.error('Kayıt işlenirken hata:', error);
+      }
+    }
+
+    if (skippedRecords.length > 0) {
+      if (loader) loader.hide();
+      showTransferSummaryModal({ successCount, skippedRecords, failCount });
+    } else {
+      const summaryMsg = failCount > 0
+        ? `${successCount} kayıt başarıyla portföye eklendi (${failCount} kayıt aktarılamadı).`
+        : `${successCount} kayıt başarıyla portföye eklendi.`;
+
+      if (loader && typeof loader.showSuccess === 'function' && successCount > 0) {
+        loader.showSuccess(summaryMsg);
+      } else if (loader && typeof loader.showError === 'function' && successCount === 0) {
+        loader.showError('Seçilen kayıtlar portföye eklenirken hata oluştu.');
+      } else {
+        if (loader) loader.hide();
+        alert(summaryMsg);
+      }
+    }
+
+    if (successCount > 0) {
+      currentOwnerResults = [];
+      selectedRelatedParties = [];
+      renderSelectedParties();
+      if (singleResultInner) singleResultInner.innerHTML = '';
+      const bulkTbody = _el('bulkResultsBody');
+      if (bulkTbody) bulkTbody.innerHTML = '';
+      _hideBlock(singleResultContainer);
+      _hideBlock(_el('bulkResultsContainer'));
+      _hideBlock(relatedPartyContainer);
+    }
+  } finally {
+    isSavingToPortfolio = false;
+    if (cancelBtn) cancelBtn.disabled = false;
+    if (saveBtn) {
+      saveBtn.innerHTML = originalBtnHtml;
+      saveBtn.disabled = currentOwnerResults.length === 0;
+    }
+  }
 }
 
 async function handleQuery() {

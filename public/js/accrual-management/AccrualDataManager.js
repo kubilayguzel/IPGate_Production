@@ -287,7 +287,7 @@ export class AccrualDataManager {
         this.allAccruals.forEach(acc => {
             let searchTerms = [
                 acc.id, acc.status === 'paid' ? 'ödendi' : (acc.status === 'unpaid' ? 'ödenmedi' : 'kısmen'),
-                acc.tpInvoiceParty?.name, acc.serviceInvoiceParty?.name
+                acc.tpInvoiceParty?.name, acc.serviceInvoiceParty?.name, acc.orderCode
             ];
 
             const task = this.allTasks[String(acc.taskId)];
@@ -312,39 +312,57 @@ export class AccrualDataManager {
     filterAndSort(criteria, sort) {
         const { tab, filters } = criteria;
 
+        const normalizeInvStatus = (inv) => {
+            const s = String(inv?.kolaybiStatus || inv?.status || 'draft').toLowerCase();
+            if (['taslak', 'draft', 'hazır', 'ready', 'preparing', 'ready_to_send'].some(k => s.includes(k))) return 'draft';
+            if (['processing', 'queued', 'waiting', 'bekliyor', 'in_queue', 'sending', 'işleniyor'].some(k => s.includes(k))) return 'waiting';
+            if (['ulaştı', 'işlendi', 'kabul', 'onay', 'accept', 'approv', 'processed'].some(k => s.includes(k))) return 'approved';
+            if (['red', 'reject', 'decline'].some(k => s.includes(k))) return 'rejected';
+            if (['iptal', 'cancel'].some(k => s.includes(k))) return 'cancelled';
+            if (['error', 'fail', 'hata'].some(k => s.includes(k))) return 'failed';
+            if (['gönderildi', 'sent', 'provider', 'qnb'].some(k => s.includes(k))) return 'sent';
+            return s;
+        };
+
+        const toSelectedList = (val) => {
+            if (Array.isArray(val)) return val.map(v => String(v).toLowerCase()).filter(v => v && v !== 'all');
+            if (typeof val === 'string' && val && val !== 'all') return [val.toLowerCase()];
+            return [];
+        };
+
         if (tab === 'invoices') {
             let invData = [...(this.allInvoices || [])];
             
             if (filters) {
-                if (filters.invoiceStatus && filters.invoiceStatus !== 'all') {
-                    const searchStatus = filters.invoiceStatus.toLowerCase();
-                    if (searchStatus === 'not_invoiced') {
+                const selectedInvStatuses = toSelectedList(filters.invoiceStatus);
+                if (selectedInvStatuses.length > 0) {
+                    const nonUnbilledStatuses = selectedInvStatuses.filter(s => s !== 'not_invoiced');
+                    if (nonUnbilledStatuses.length === 0) {
                         invData = [];
                     } else {
-                        invData = invData.filter(inv => {
-                            const s = (inv.kolaybiStatus || inv.status || 'draft').toLowerCase();
-                            let normalized = s;
-                            if (['taslak', 'draft', 'hazır', 'ready', 'preparing', 'ready_to_send'].some(k=>s.includes(k))) normalized = 'draft';
-                            if (['processing', 'queued', 'waiting', 'bekliyor', 'in_queue', 'sending', 'işleniyor'].some(k=>s.includes(k))) normalized = 'waiting';
-                            if (['ulaştı', 'işlendi', 'kabul', 'onay', 'accept', 'approv', 'processed'].some(k=>s.includes(k))) normalized = 'approved';
-                            if (['red', 'reject', 'decline'].some(k=>s.includes(k))) normalized = 'rejected';
-                            if (['iptal', 'cancel'].some(k=>s.includes(k))) normalized = 'cancelled';
-                            if (['error', 'fail', 'hata'].some(k=>s.includes(k))) normalized = 'failed';
-                            if (['gönderildi', 'sent', 'provider', 'qnb'].some(k=>s.includes(k))) normalized = 'sent';
-                            return normalized === searchStatus;
-                        });
+                        invData = invData.filter(inv => nonUnbilledStatuses.includes(normalizeInvStatus(inv)));
                     }
                 }
                 if (filters.party) {
-                    const searchVal = filters.party.toLowerCase();
-                    invData = invData.filter(inv => (inv.clientName || '').toLowerCase().includes(searchVal));
+                    const searchVal = filters.party.toLocaleLowerCase('tr-TR');
+                    invData = invData.filter(inv => (inv.clientName || '').toLocaleLowerCase('tr-TR').includes(searchVal));
                 }
                 if (filters.fileNo) {
-                    const searchVal = filters.fileNo.toLowerCase();
+                    const searchVal = filters.fileNo.toLocaleLowerCase('tr-TR');
                     invData = invData.filter(inv => 
-                        (inv.invoiceNo || '').toLowerCase().includes(searchVal) || 
-                        (inv.kolaybiInvoiceId || '').toLowerCase().includes(searchVal) ||
-                        (inv.id || '').toLowerCase().includes(searchVal)
+                        (inv.invoiceNo || '').toLocaleLowerCase('tr-TR').includes(searchVal) || 
+                        String(inv.kolaybiInvoiceId || '').toLocaleLowerCase('tr-TR').includes(searchVal) ||
+                        (inv.id || '').toLocaleLowerCase('tr-TR').includes(searchVal)
+                    );
+                }
+                if (filters.description) {
+                    const searchVal = filters.description.toLocaleLowerCase('tr-TR');
+                    invData = invData.filter(inv =>
+                        (inv.accruals || []).some(a =>
+                            (a.description || '').toLocaleLowerCase('tr-TR').includes(searchVal) ||
+                            (a.invoiceDescription || '').toLocaleLowerCase('tr-TR').includes(searchVal) ||
+                            (a.orderCode || a.order_code || '').toLocaleLowerCase('tr-TR').includes(searchVal)
+                        )
                     );
                 }
             }
@@ -376,8 +394,12 @@ export class AccrualDataManager {
                     return currentType === filters.type;
                 });
             }
-            if (filters.status && filters.status !== 'all') {
-                data = data.filter(item => item.status === filters.status);
+            const selectedStatuses = toSelectedList(filters.status);
+            if (selectedStatuses.length > 0) {
+                data = data.filter(item => {
+                    const effectiveStatus = (tab === 'foreign' ? (item.foreignStatus || item.status) : item.status) || '';
+                    return selectedStatuses.includes(String(effectiveStatus).toLowerCase());
+                });
             }
             if (filters.field) {
                 const searchVal = filters.field.toLowerCase();
@@ -422,53 +444,41 @@ export class AccrualDataManager {
                 });
             }
 
-            if (filters.invoiceStatus && filters.invoiceStatus !== 'all') {
-                const searchStatus = filters.invoiceStatus.toLowerCase();
+            const selectedInvStatuses = toSelectedList(filters.invoiceStatus);
+            if (selectedInvStatuses.length > 0) {
+                const isItemNotInvoiced = (linkedInvoices) => {
+                    if (!linkedInvoices || linkedInvoices.length === 0) return true;
+                    const hasActiveInvoice = linkedInvoices.some(inv => {
+                        const s = String(inv.status || '').toLowerCase();
+                        const ks = String(inv.kolaybiStatus || '').toLowerCase();
+                        const isDeclined = ks === 'declined' || s === 'declined' || ks.includes('decline');
+                        const isRejected = ks === 'rejected' || s === 'rejected' || ks.includes('red') || s.includes('red');
+                        const isCancelled = ks === 'cancelled' || s === 'cancelled' || ks.includes('iptal') || s.includes('iptal');
+                        const isFailed = ks === 'failed' || s === 'failed' || ks.includes('hata') || s.includes('hata');
+                        return !(isDeclined || isRejected || isCancelled || isFailed);
+                    });
+                    return !hasActiveInvoice;
+                };
+
                 data = data.filter(item => {
-                    // 🔥 ÇÖZÜM 4: Filtrelemede yeni köprü objesini kullanıyoruz
                     const linkedInvoices = item.linkedInvoices || [];
-                    
-                    if (searchStatus === 'not_invoiced') {
-                        if (linkedInvoices.length === 0) return true;
-                        
-                        const hasActiveInvoice = linkedInvoices.some(inv => {
-                            const s = (inv.status || '').toLowerCase();
-                            const ks = (inv.kolaybiStatus || '').toLowerCase();
-                            
-                            const isDeclined = ks === 'declined' || s === 'declined' || ks.includes('decline');
-                            const isRejected = ks === 'rejected' || s === 'rejected' || ks.includes('red') || s.includes('red');
-                            const isCancelled = ks === 'cancelled' || s === 'cancelled' || ks.includes('iptal') || s.includes('iptal');
-                            const isFailed = ks === 'failed' || s === 'failed' || ks.includes('hata') || s.includes('hata');
-                            
-                            return !(isDeclined || isRejected || isCancelled || isFailed);
-                        });
-                        
-                        return !hasActiveInvoice;
-                    }
-
-                    if (linkedInvoices.length === 0) return false;
-
-                    return linkedInvoices.some(inv => {
-                        const s = (inv.kolaybiStatus || inv.status || 'draft').toLowerCase();
-                        let normalized = s;
-                        if (['taslak', 'draft', 'hazır', 'ready', 'preparing', 'ready_to_send'].some(k=>s.includes(k))) normalized = 'draft';
-                        if (['processing', 'queued', 'waiting', 'bekliyor', 'in_queue', 'sending', 'işleniyor'].some(k=>s.includes(k))) normalized = 'waiting';
-                        if (['ulaştı', 'işlendi', 'kabul', 'onay', 'accept', 'approv', 'processed'].some(k=>s.includes(k))) normalized = 'approved';
-                        if (['red', 'reject', 'decline'].some(k=>s.includes(k))) normalized = 'rejected';
-                        if (['iptal', 'cancel'].some(k=>s.includes(k))) normalized = 'cancelled';
-                        if (['error', 'fail', 'hata'].some(k=>s.includes(k))) normalized = 'failed';
-                        if (['gönderildi', 'sent', 'provider', 'qnb'].some(k=>s.includes(k))) normalized = 'sent';
-                        return normalized === searchStatus;
+                    return selectedInvStatuses.some(searchStatus => {
+                        if (searchStatus === 'not_invoiced') {
+                            return isItemNotInvoiced(linkedInvoices);
+                        }
+                        if (linkedInvoices.length === 0) return false;
+                        return linkedInvoices.some(inv => normalizeInvStatus(inv) === searchStatus);
                     });
                 });
             }
 
             if (filters.description) {
-                const searchVal = filters.description.toLowerCase();
+                const searchVal = filters.description.toLocaleLowerCase('tr-TR');
                 data = data.filter(item => {
-                    const desc1 = (item.description || '').toLowerCase();
-                    const desc2 = (item.invoiceDescription || '').toLowerCase();
-                    return desc1.includes(searchVal) || desc2.includes(searchVal);
+                    const desc1 = String(item.description || '').toLocaleLowerCase('tr-TR');
+                    const desc2 = String(item.invoiceDescription || '').toLocaleLowerCase('tr-TR');
+                    const sasCode = String(item.orderCode || item.order_code || '').toLocaleLowerCase('tr-TR');
+                    return desc1.includes(searchVal) || desc2.includes(searchVal) || sasCode.includes(searchVal);
                 });
             }
 

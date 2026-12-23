@@ -73,16 +73,215 @@ const formatDateTimeTR = (iso) => {
     return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short' }).format(d);
 };
 
+const foldTR = (val) => String(val ?? '')
+    .toLocaleLowerCase('tr-TR')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/i̇/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const compactAlphaNum = (val) => foldTR(val).replace(/[^a-z0-9]/g, '');
+
+const SHARED_PLATFORM_HOSTS = [
+    'facebook.com', 'fb.com', 'linkedin.com', 'instagram.com', 'youtube.com',
+    'twitter.com', 'x.com', 'tiktok.com', 'pinterest.com',
+    'trendyol.com', 'hepsiburada.com', 'n11.com', 'sahibinden.com',
+    'amazon.com.tr', 'amazon.com', 'dolap.com', 'gardrops.com', 'letgo.com',
+    'akakce.com', 'cimri.com', 'pazarama.com', 'pttavm.com', 'ciceksepeti.com'
+];
+
+const isBareSharedPlatformToken = (foldedVal) => {
+    if (!foldedVal) return false;
+    const clean = foldedVal.replace(/^https?:\/\/(?:[a-z0-9-]+\.)?/, '').replace(/\/+$/, '').trim();
+    const bareNames = new Set([
+        'facebook', 'linkedin', 'instagram', 'youtube', 'twitter', 'tiktok',
+        'trendyol', 'hepsiburada', 'n11', 'sahibinden', 'amazon', 'dolap',
+        'gardrops', 'letgo', 'akakce', 'cimri', 'pazarama', 'pttavm', 'ciceksepeti'
+    ]);
+    if (bareNames.has(clean)) return true;
+    return SHARED_PLATFORM_HOSTS.some((h) => clean === h);
+};
+
+// URL üzerinden Facebook/LinkedIn/Instagram/Pazaryeri hesap uzantısını veya bağımsız domain bilgisini çıkarır
+// Örn: https://tr-tr.facebook.com/mesaholding/posts/123 -> "facebook.com/mesaholding"
+// Örn: https://www.linkedin.com/company/mesa-mesken/posts -> "linkedin.com/company/mesa-mesken"
+// Örn: https://www.linkedin.com/posts/mesa-holding_proje-activity-123 -> "linkedin.com/in/mesa-holding" (veya kaynak slug: "linkedin.com/.../mesa-holding")
+const extractSourceChannelIdentifier = (rawUrl) => {
+    if (!rawUrl) return { host: '', channelPath: '', shortUrl: '', isSharedPlatform: false };
+    try {
+        const u = new URL(rawUrl);
+        let host = u.hostname.toLowerCase().replace(/^(?:www|m|mobile|web|tr-tr|tr|en-gb)\./i, '');
+        if (host === 'fb.com') host = 'facebook.com';
+
+        const decodedPath = (() => {
+            try { return decodeURIComponent(u.pathname); }
+            catch (_) { return u.pathname; }
+        })();
+        const segs = decodedPath.split('/').map((s) => s.trim()).filter(Boolean);
+        const isShared = SHARED_PLATFORM_HOSTS.some((m) => host === m || (host.endsWith(`.${m}`) && !host.endsWith('.sahibinden.com')));
+
+        let channelPath = '';
+
+        if (host === 'facebook.com' || host.endsWith('.facebook.com')) {
+            host = 'facebook.com';
+            const genericFirst = new Set(['watch', 'reel', 'reels', 'share', 'sharer', 'photo', 'photo.php', 'permalink.php', 'story.php', 'events', 'marketplace', 'hashtag', 'login']);
+            if (segs[0] === 'profile.php' && u.searchParams.get('id')) {
+                channelPath = `facebook.com/profile.php?id=${u.searchParams.get('id')}`;
+            } else if (segs[0] === 'groups' && segs[1]) {
+                channelPath = `facebook.com/groups/${segs[1]}`;
+            } else if (segs[0] === 'pages' && segs[1]) {
+                channelPath = segs[2] && /^\d+$/.test(segs[2])
+                    ? `facebook.com/pages/${segs[1]}/${segs[2]}`
+                    : `facebook.com/pages/${segs[1]}`;
+            } else if (segs[0] === 'people' && segs[1]) {
+                channelPath = `facebook.com/people/${segs[1]}`;
+            } else if (segs[0] && !genericFirst.has(segs[0].toLowerCase())) {
+                channelPath = `facebook.com/${segs[0]}`;
+            }
+        } else if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) {
+            host = 'linkedin.com';
+            if (['company', 'in', 'school', 'showcase'].includes((segs[0] || '').toLowerCase()) && segs[1]) {
+                channelPath = `linkedin.com/${segs[0].toLowerCase()}/${segs[1]}`;
+            } else if ((segs[0] || '').toLowerCase() === 'posts' && segs[1]) {
+                // LinkedIn post URL formatı: /posts/hesap-adi_baslik-activity-12345
+                const actorSlug = segs[1].split('_')[0];
+                if (actorSlug && actorSlug.length >= 2) {
+                    channelPath = `linkedin.com/${actorSlug}`;
+                }
+            }
+        } else if (host === 'instagram.com' || host.endsWith('.instagram.com')) {
+            host = 'instagram.com';
+            const igGeneric = new Set(['p', 'reel', 'reels', 'tv', 'explore', 'stories', 'accounts']);
+            if (segs[0] && !igGeneric.has(segs[0].toLowerCase())) {
+                channelPath = `instagram.com/${segs[0]}`;
+            }
+        } else if ((host === 'x.com' || host === 'twitter.com') && segs[0] && !['i', 'search', 'hashtag', 'intent', 'explore'].includes(segs[0].toLowerCase())) {
+            channelPath = `${host}/${segs[0]}`;
+        } else if (host === 'youtube.com' || host.endsWith('.youtube.com')) {
+            host = 'youtube.com';
+            if (segs[0]?.startsWith('@')) channelPath = `youtube.com/${segs[0]}`;
+            else if (['c', 'channel', 'user'].includes((segs[0] || '').toLowerCase()) && segs[1]) {
+                channelPath = `youtube.com/${segs[0]}/${segs[1]}`;
+            }
+        } else if (host === 'trendyol.com' && (segs[0] === 'magaza' || segs[0] === 'sr') && segs[1] && segs[0] === 'magaza') {
+            channelPath = `trendyol.com/magaza/${segs[1]}`;
+        } else if (host === 'hepsiburada.com' && segs[0] === 'magaza' && segs[1]) {
+            channelPath = `hepsiburada.com/magaza/${segs[1]}`;
+        } else if (host === 'n11.com' && segs[0] === 'magaza' && segs[1]) {
+            channelPath = `n11.com/magaza/${segs[1]}`;
+        } else if (host.endsWith('.sahibinden.com') && host !== 'sahibinden.com') {
+            channelPath = host;
+        } else if (!isShared) {
+            channelPath = host;
+        }
+
+        const rawShort = `${host}${segs.length ? '/' + segs.slice(0, 2).join('/') : ''}`;
+        const shortUrl = rawShort.length > 56 ? rawShort.slice(0, 53) + '...' : rawShort;
+
+        return { host, channelPath, shortUrl, isSharedPlatform: isShared };
+    } catch (_) {
+        return { host: '', channelPath: '', shortUrl: '', isSharedPlatform: false };
+    }
+};
+
+// DİKKAT: cleanWhitelistToken ARTIK `/company/mesa` veya `/mesaholding` path uzantısını SİLMEZ!
+// Böylece "facebook.com/mesaholding" veya "linkedin.com/company/mesa" yazıldığında tüm Facebook/LinkedIn değil SADECE o hesap beyaz listeye alınır!
+const cleanWhitelistToken = (raw) => {
+    let s = foldTR(raw);
+    if (!s) return { folded: '', compact: '', isBarePlatform: false, hasPath: false };
+    s = s
+        .replace(/^https?:\/\//, '')
+        .replace(/^(?:www|m|mobile|web|tr-tr|tr|en-gb)\./, '')
+        .replace(/[?#].*$/, '')
+        .replace(/\/+$/, '')
+        .trim();
+    if (s.startsWith('fb.com/')) s = 'facebook.com/' + s.slice(7);
+
+    const isBarePlatform = isBareSharedPlatformToken(s);
+    const hasPath = s.includes('/');
+    return {
+        folded: s,
+        compact: s.replace(/[^a-z0-9]/g, ''),
+        isBarePlatform,
+        hasPath
+    };
+};
+
+const isFindingMatchingWhitelist = (finding, whitelistedSellers = []) => {
+    if (!finding || !Array.isArray(whitelistedSellers) || whitelistedSellers.length === 0) return false;
+
+    const sellerFold = foldTR(finding.seller_name);
+    const sellerCompact = compactAlphaNum(finding.seller_name);
+    const legalFold = foldTR(finding.seller_legal_title);
+    const legalCompact = compactAlphaNum(finding.seller_legal_title);
+    const storeUrlClean = cleanWhitelistToken(finding.seller_store_url || '').folded;
+    const listingUrlClean = cleanWhitelistToken(finding.listing_url || '').folded;
+    const titleFold = foldTR(finding.listing_title);
+
+    const srcInfo = extractSourceChannelIdentifier(finding.listing_url || '');
+    const channelFold = foldTR(srcInfo.channelPath);
+    const hostFold = foldTR(srcInfo.host);
+
+    for (const rawWhite of whitelistedSellers) {
+        const { folded: wFold, compact: wCompact, isBarePlatform, hasPath } = cleanWhitelistToken(rawWhite);
+        if (!wFold || wFold.length < 2) continue;
+
+        // GÜVENLİK KİLİDİ: Yanlışlıkla tek başına "facebook.com", "linkedin.com", "trendyol.com", "instagram" vb. yazılırsa
+        // o platformdaki tüm sonuçları körü körüne gizleme!
+        if (isBarePlatform) continue;
+
+        // Eğer beyaz liste kaydı bir hesap yolu içeriyorsa (örn: "facebook.com/mesaholding" veya "linkedin.com/company/mesa")
+        if (hasPath) {
+            if (listingUrlClean && (listingUrlClean === wFold || listingUrlClean.startsWith(wFold + '/') || listingUrlClean.includes(wFold))) return true;
+            if (storeUrlClean && (storeUrlClean === wFold || storeUrlClean.startsWith(wFold + '/') || storeUrlClean.includes(wFold))) return true;
+            if (channelFold && (channelFold === wFold || channelFold.startsWith(wFold + '/'))) return true;
+            if (sellerFold && sellerFold === wFold) return true;
+            continue;
+        }
+
+        // 1) Mağaza / Satıcı adı veya Ticaret Unvanı eşleşmesi
+        if (sellerFold && !isBareSharedPlatformToken(sellerFold) && sellerFold.includes(wFold)) return true;
+        if (legalFold && legalFold.includes(wFold)) return true;
+        if (wCompact.length >= 3 && sellerCompact && !isBareSharedPlatformToken(sellerFold) && sellerCompact.includes(wCompact)) return true;
+        if (wCompact.length >= 3 && legalCompact && legalCompact.includes(wCompact)) return true;
+
+        // 2) Bağımsız Domain veya Mağaza/Hesap Slug eşleşmesi
+        if (channelFold && channelFold.includes(wFold)) return true;
+        if (!srcInfo.isSharedPlatform && hostFold && hostFold.includes(wFold)) return true;
+        if (storeUrlClean && storeUrlClean.includes(wFold)) return true;
+        if (!srcInfo.isSharedPlatform && listingUrlClean && listingUrlClean.includes(wFold)) return true;
+
+        // Paylaşımlı platformda (Facebook/LinkedIn/Trendyol vb.) URL'nin sadece PATH kısmında eşleşme varsa (host'ta değil!) kabul et
+        if (srcInfo.isSharedPlatform && wFold.length >= 4 && listingUrlClean.includes('/')) {
+            const pathOnly = listingUrlClean.slice(listingUrlClean.indexOf('/') + 1);
+            if (pathOnly && (pathOnly.includes(wFold) || (wCompact.length >= 4 && pathOnly.replace(/[^a-z0-9]/g, '').includes(wCompact)))) {
+                return true;
+            }
+        }
+
+        // 3) Başlıkta özgün satıcı/hesap adı eşleşmesi (platform adlarını hariç tut)
+        if (wFold.length >= 4 && !wFold.includes('.') && titleFold) {
+            const escaped = wFold.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const wordBoundaryRegex = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i');
+            if (wordBoundaryRegex.test(titleFold)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+};
+
 const normalizeSellerKey = (sellerName, url) => {
     const clean = String(sellerName || '').toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim();
-    if (clean && clean !== '-') return clean;
-    if (url) {
-        try {
-            const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '');
-            const commonMps = ['trendyol.com', 'hepsiburada.com', 'n11.com', 'sahibinden.com', 'amazon.com.tr', 'dolap.com', 'gardrops.com', 'instagram.com', 'akakce.com', 'cimri.com', 'pazarama.com', 'pttavm.com', 'ciceksepeti.com'];
-            if (!commonMps.some((m) => host === m || host.endsWith(`.${m}`))) return host;
-        } catch (_) {}
-    }
+    if (clean && clean !== '-' && !isBareSharedPlatformToken(foldTR(clean))) return clean;
+    const src = extractSourceChannelIdentifier(url);
+    if (src.channelPath) return src.channelPath.toLowerCase();
     return '';
 };
 
@@ -500,7 +699,15 @@ class InfringementAnalysisController {
 
             Object.assign(this.activeProfile, updates);
             this._renderProfileBanner(this.activeProfile);
-            this._notify('Arama ve fiyat kriterleri güncellendi.', 'success');
+            const autoWhitelistedCnt = await this._syncWhitelistToExistingFindings();
+            this._recomputeSellerStatsAndKPIs();
+            this.renderFindingsTable();
+            this._notify(
+                autoWhitelistedCnt > 0
+                    ? `Kriterler güncellendi ve beyaz listedeki satıcılara ait ${autoWhitelistedCnt} mevcut sonuç listeden çıkarıldı.`
+                    : 'Arama ve fiyat kriterleri güncellendi.',
+                'success'
+            );
 
             if (triggerScanAfter) {
                 document.getElementById('scanCustomQueryInput').value = '';
@@ -896,14 +1103,68 @@ class InfringementAnalysisController {
         }
 
         this.findings = data || [];
+        await this._syncWhitelistToExistingFindings();
         this._recomputeSellerStatsAndKPIs();
         this._populatePlatformFilter();
         this.renderFindingsTable();
     }
 
+    _isEffectivelyWhitelisted(finding) {
+        if (!finding) return false;
+        if (finding.status === 'whitelisted_safe') return true;
+        // Uzman tarafından açıkça "İhlal Onaylandı / Hukuki İşlem" olarak işaretlenmiş kayıtları ezme
+        if (REPORT_INCLUDED_STATUSES.has(finding.status)) return false;
+        const whiteList = this._getEffectiveWhitelistWithoutBrandCollision();
+        return isFindingMatchingWhitelist(finding, whiteList);
+    }
+
+    _getEffectiveWhitelistWithoutBrandCollision() {
+        const rawList = Array.isArray(this.activeProfile?.whitelisted_sellers)
+            ? this.activeProfile.whitelisted_sellers
+            : [];
+        const brandFold = foldTR(this.activeProfile?.brand_name || '');
+        return rawList.filter((w) => {
+            const wf = foldTR(w);
+            // Eğer kullanıcı yanlışlıkla sadece çıplak marka adını (örn. "Mesa") beyaz listeye yazarsa tüm sonuçların gizlenmesini önle;
+            // ancak domain ("mesaholding.com.tr") veya tam mağaza adı ("Mesa Resmi Satıcısı") geçerlidir.
+            if (!wf) return false;
+            if (wf === brandFold && !wf.includes('.')) return false;
+            return true;
+        });
+    }
+
+    async _syncWhitelistToExistingFindings() {
+        if (!this.activeProfile || !Array.isArray(this.findings) || this.findings.length === 0) return 0;
+        const whiteList = this._getEffectiveWhitelistWithoutBrandCollision();
+        if (whiteList.length === 0) return 0;
+
+        const matchingIds = [];
+        this.findings.forEach((f) => {
+            if (f.status !== 'whitelisted_safe' && f.status !== 'dismissed' && !REPORT_INCLUDED_STATUSES.has(f.status)) {
+                if (isFindingMatchingWhitelist(f, whiteList)) {
+                    f.status = 'whitelisted_safe';
+                    matchingIds.push(f.id);
+                }
+            }
+        });
+
+        if (matchingIds.length > 0) {
+            try {
+                await supabase
+                    .from('infringement_findings')
+                    .update({ status: 'whitelisted_safe' })
+                    .in('id', matchingIds);
+            } catch (err) {
+                console.warn('[InfringementAnalysis] Beyaz liste senkronizasyon uyarısı:', err);
+            }
+        }
+
+        return matchingIds.length;
+    }
+
     _recomputeSellerStatsAndKPIs() {
         this.sellerCounts = new Map();
-        const activePool = this.findings.filter((f) => !['dismissed', 'whitelisted_safe'].includes(f.status));
+        const activePool = this.findings.filter((f) => f.status !== 'dismissed' && !this._isEffectivelyWhitelisted(f));
 
         activePool.forEach((f) => {
             const key = normalizeSellerKey(f.seller_name, f.listing_url);
@@ -916,7 +1177,7 @@ class InfringementAnalysisController {
         this.sellerCounts.forEach((cnt) => { if (cnt >= 2) repeatSellerCount++; });
 
         const highCritCount = activePool.filter((f) => Number(f.risk_score) >= 60).length;
-        const pendingCount = this.findings.filter((f) => f.status === 'pending_review').length;
+        const pendingCount = activePool.filter((f) => f.status === 'pending_review').length;
         const confirmedCount = this.findings.filter((f) => REPORT_INCLUDED_STATUSES.has(f.status)).length;
 
         document.getElementById('kpiTotalCount').textContent = activePool.length;
@@ -944,18 +1205,25 @@ class InfringementAnalysisController {
         const statF = document.getElementById('fltStatus')?.value || 'active_default';
 
         return this.findings.filter((f) => {
+            const isWhitelisted = this._isEffectivelyWhitelisted(f);
+            const isExcludedFromActive = (f.status === 'dismissed' || isWhitelisted);
+
             // KPI Hızlı Filtresi
-            if (this.kpiQuickMode === 'high_critical' && (Number(f.risk_score) < 60 || ['dismissed', 'whitelisted_safe'].includes(f.status))) return false;
-            if (this.kpiQuickMode === 'pending_review' && f.status !== 'pending_review') return false;
+            if (this.kpiQuickMode === 'high_critical' && (Number(f.risk_score) < 60 || isExcludedFromActive)) return false;
+            if (this.kpiQuickMode === 'pending_review' && (f.status !== 'pending_review' || isExcludedFromActive)) return false;
             if (this.kpiQuickMode === 'report_included' && !REPORT_INCLUDED_STATUSES.has(f.status)) return false;
             if (this.kpiQuickMode === 'repeat_sellers') {
                 const sk = normalizeSellerKey(f.seller_name, f.listing_url);
-                if (!sk || (this.sellerCounts.get(sk) || 0) < 2 || ['dismissed', 'whitelisted_safe'].includes(f.status)) return false;
+                if (!sk || (this.sellerCounts.get(sk) || 0) < 2 || isExcludedFromActive) return false;
             }
 
             // Durum Filtresi
             if (statF === 'active_default' && this.kpiQuickMode === 'all') {
-                if (['dismissed', 'whitelisted_safe'].includes(f.status)) return false;
+                if (isExcludedFromActive) return false;
+            } else if (statF === 'whitelisted_safe') {
+                if (!isWhitelisted) return false;
+            } else if (statF === 'pending_review') {
+                if (f.status !== 'pending_review' || isWhitelisted) return false;
             } else if (statF !== 'all' && statF !== 'active_default') {
                 if (f.status !== statF) return false;
             }
@@ -1013,17 +1281,24 @@ class InfringementAnalysisController {
                 priceHtml += `<div class="small text-danger font-weight-bold">-%${diffPct} (Ref: ${escapeHtml(formatPriceTR(f.reference_original_price))})</div>`;
             }
 
-            // Satıcı İstihbarat Özeti
+            // Satıcı & Domain / Hesap Uzantısı Özeti
+            const srcInfo = extractSourceChannelIdentifier(f.listing_url);
             const sk = normalizeSellerKey(f.seller_name, f.listing_url);
             const repeatCnt = sk ? (this.sellerCounts.get(sk) || 0) : 0;
             const hasLegalId = Boolean(f.seller_legal_title || f.seller_mersis_no || f.seller_tax_no || f.seller_address);
 
-            const sellerDisplay = f.seller_name || (sk ? sk : 'Satıcı Belirtilmemiş');
+            const cleanSellerName = (f.seller_name && !isBareSharedPlatformToken(foldTR(f.seller_name))) ? f.seller_name : '';
+            const sellerDisplay = cleanSellerName || srcInfo.channelPath || srcInfo.host || 'Satıcı Belirtilmemiş';
+            const showSubChannel = srcInfo.channelPath && foldTR(sellerDisplay) !== foldTR(srcInfo.channelPath);
+            const sourceBadgeText = srcInfo.channelPath || srcInfo.shortUrl || srcInfo.host;
+
             const sellerBlock = `
-                <div class="font-weight-bold text-dark">${escapeHtml(sellerDisplay)}</div>
+                <div class="font-weight-bold text-dark" style="word-break:break-word;">${escapeHtml(sellerDisplay)}</div>
+                ${showSubChannel ? `<div class="small text-primary font-weight-bold" style="word-break:break-all;"><i class="fas fa-link mr-1"></i>${escapeHtml(srcInfo.channelPath)}</div>` : ''}
+                ${!srcInfo.channelPath && srcInfo.shortUrl ? `<div class="small text-muted" style="word-break:break-all;">${escapeHtml(srcInfo.shortUrl)}</div>` : ''}
                 ${f.seller_legal_title ? `<div class="small text-muted">${escapeHtml(f.seller_legal_title)}</div>` : ''}
                 <div class="mt-1 d-flex flex-wrap" style="gap:4px;">
-                    ${repeatCnt >= 2 ? `<span class="badge badge-danger" title="Bu satıcının ${repeatCnt} ayrı şüpheli ilanı tespit edildi"><i class="fas fa-redo-alt mr-1"></i>${repeatCnt} İhlal</span>` : ''}
+                    ${repeatCnt >= 2 ? `<span class="badge badge-danger" title="Bu satıcının/kanalın ${repeatCnt} ayrı şüpheli kaydı tespit edildi"><i class="fas fa-redo-alt mr-1"></i>${repeatCnt} Kayıt</span>` : ''}
                     ${hasLegalId ? `<span class="badge badge-info text-white" title="Resmi Unvan / MERSİS / VKN / Adres Kayıtlı"><i class="fas fa-id-card mr-1"></i>Kimlik Tespitli</span>` : ''}
                     ${f.seller_city ? `<span class="badge badge-light border">${escapeHtml(f.seller_city)}</span>` : ''}
                     ${evList.length > 0 ? `<span class="badge badge-dark"><i class="fas fa-paperclip mr-1"></i>${evList.length} Delil</span>` : ''}
@@ -1044,14 +1319,21 @@ class InfringementAnalysisController {
                     </td>
                     <td class="align-middle">
                         <span class="badge badge-primary px-2 py-1">${escapeHtml(f.platform)}</span>
+                        ${srcInfo.host ? `<div class="small text-muted mt-1" style="font-size:0.75em;word-break:break-all;">${escapeHtml(srcInfo.host)}</div>` : ''}
                         ${f.matched_product_group ? `<div class="small font-weight-bold text-dark mt-1">${escapeHtml(f.matched_product_group)}</div>` : ''}
-                        <div class="text-muted" style="font-size:0.75em;">${escapeHtml(formatDateTimeTR(f.detected_at))}</div>
+                        <div class="text-muted" style="font-size:0.73em;">${escapeHtml(formatDateTimeTR(f.detected_at))}</div>
                     </td>
                     <td class="align-middle">
                         <div class="font-weight-bold text-dark">
                             ${escapeHtml(f.listing_title)}
-                            ${f.listing_url ? `<a href="${escapeHtml(f.listing_url)}" target="_blank" rel="noopener" class="ml-1 text-primary" title="İlan Sayfasını Aç"><i class="fas fa-external-link-alt"></i></a>` : ''}
+                            ${f.listing_url ? `<a href="${escapeHtml(f.listing_url)}" target="_blank" rel="noopener" class="ml-1 text-primary" title="${escapeHtml(f.listing_url)}"><i class="fas fa-external-link-alt"></i></a>` : ''}
                         </div>
+                        ${sourceBadgeText ? `
+                        <div class="mt-1">
+                            <a href="${escapeHtml(f.listing_url || '#')}" target="_blank" rel="noopener" class="badge badge-light border text-monospace text-primary px-2 py-1" style="font-size:0.77em;font-weight:600;word-break:break-all;" title="${escapeHtml(f.listing_url || '')}">
+                                <i class="fas fa-globe mr-1 text-secondary"></i>${escapeHtml(sourceBadgeText)}
+                            </a>
+                        </div>` : ''}
                         <div class="mt-1">${reasonsHtml}</div>
                         ${f.lawyer_notes ? `<div class="small mt-1 p-1 px-2 rounded" style="background:#fff9db;border:1px solid #ffe066;color:#5c4b00;"><i class="fas fa-gavel mr-1"></i>${escapeHtml(f.lawyer_notes)}</div>` : ''}
                     </td>
@@ -1101,31 +1383,65 @@ class InfringementAnalysisController {
 
     async _addSellerToWhitelist(finding) {
         if (!this.activeProfile) return;
-        const candidateName = finding.seller_name || (() => {
-            try { return new URL(finding.listing_url).hostname.replace(/^www\./, ''); }
-            catch (_) { return ''; }
-        })();
+        const srcInfo = extractSourceChannelIdentifier(finding.listing_url);
+        const cleanSeller = (finding.seller_name && !isBareSharedPlatformToken(foldTR(finding.seller_name)))
+            ? finding.seller_name.trim()
+            : '';
 
-        const sellerToWhite = prompt('Yetkili Satıcı / Resmi Domain Beyaz Listesine eklenecek ad:', candidateName);
+        // Facebook / LinkedIn / Instagram gibi paylaşımlı platformlarda çıplak domain ("facebook.com") yerine
+        // doğrudan resmi hesap yolunu ("facebook.com/mesaholding" veya "linkedin.com/company/mesa") öner!
+        let candidateName = '';
+        if (srcInfo.isSharedPlatform) {
+            candidateName = srcInfo.channelPath || cleanSeller || (finding.listing_url ? finding.listing_url.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/[?#].*$/, '') : '');
+        } else {
+            candidateName = cleanSeller || srcInfo.channelPath || srcInfo.host || '';
+        }
+
+        const sellerToWhite = prompt(
+            'Yetkili Satıcı / Resmi Hesap / Domain Beyaz Listesine eklenecek kaynak:\n(Not: Facebook, LinkedIn, Instagram gibi platformlarda tüm platformu gizlememek için "linkedin.com/company/hesap-adi" gibi hesap uzantısıyla ekleyiniz.)',
+            candidateName
+        );
         if (sellerToWhite === null) return;
 
+        const cleanEntry = sellerToWhite.trim();
+        if (cleanEntry && isBareSharedPlatformToken(cleanWhitelistToken(cleanEntry).folded)) {
+            alert(`"${cleanEntry}" genel bir platform adıdır. Bu şekilde eklenirse ${cleanEntry} üzerindeki tüm ihlal paylaşımları gizlenir.\n\nLütfen bunun yerine sadece resmi sayfa/hesap uzantısını (Örn: linkedin.com/company/firma-adi veya facebook.com/sayfa-adi) giriniz.`);
+            return;
+        }
+
         try {
-            if (sellerToWhite.trim()) {
+            if (cleanEntry) {
                 const currentWhite = Array.isArray(this.activeProfile.whitelisted_sellers)
                     ? [...this.activeProfile.whitelisted_sellers]
                     : [];
-                if (!currentWhite.includes(sellerToWhite.trim())) {
-                    currentWhite.push(sellerToWhite.trim());
-                    await supabase
+                const alreadyExists = currentWhite.some((x) => foldTR(x) === foldTR(cleanEntry));
+                if (!alreadyExists) {
+                    currentWhite.push(cleanEntry);
+                    const { error: profErr } = await supabase
                         .from('brand_protection_profiles')
                         .update({ whitelisted_sellers: currentWhite })
                         .eq('id', this.activeProfile.id);
+                    if (profErr) throw profErr;
+
                     this.activeProfile.whitelisted_sellers = currentWhite;
                     this._renderProfileBanner(this.activeProfile);
+                    // Satır içi kriter kutusunu da senkronla ki sonradan "Kriterleri Kaydet"e basılınca silinmesin!
+                    const inlInput = document.getElementById('inlWhitelist');
+                    if (inlInput) inlInput.value = currentWhite.join(', ');
                 }
             }
+
+            // Seçilen satırı ve aynı yetkili satıcı kanalına ait diğer tüm mevcut bulguları topluca güvenli işaretle
             await this._quickUpdateStatus(finding, 'whitelisted_safe');
-            this._notify(`"${sellerToWhite || 'Kayıt'}" güvenli / yetkili satıcı olarak işaretlendi.`, 'success');
+            const syncedExtra = await this._syncWhitelistToExistingFindings();
+            this._recomputeSellerStatsAndKPIs();
+            this.renderFindingsTable();
+
+            const totalCleared = 1 + syncedExtra;
+            this._notify(
+                `"${cleanEntry || 'Kayıt'}" yetkili satıcılara eklendi ve bu kanala ait ${totalCleared} sonuç aktif listeden çıkarıldı.`,
+                'success'
+            );
         } catch (err) {
             alert('Beyaz liste güncellenemedi: ' + err.message);
         }

@@ -372,7 +372,14 @@ export class DocumentReviewManager {
         
         if (dateInput) {
             dateInput.addEventListener('change', () => {
+                this._manualOfficialDeadlineDate = null;
                 this.updateCalculatedDeadline(); 
+            });
+        }
+
+        if (childSelect) {
+            childSelect.addEventListener('change', () => {
+                this._manualOfficialDeadlineDate = null;
             });
         }
 
@@ -426,30 +433,225 @@ export class DocumentReviewManager {
         });
     }
 
+    _isTurkpatentRecord(record = this.matchedRecord) {
+        if (!record) return true;
+        if (this.matchedEntityType === 'suit' || record.entityType === 'suit' || record.ipType === 'suit') return true;
+
+        const rawOrigin = String(record.origin || record.iprecordOrigin || '').toLocaleUpperCase('tr-TR').trim();
+        const rawCountry = String(record.country_code || record.countryCode || record.country || '').toUpperCase().trim();
+
+        if (!rawOrigin || rawOrigin === '-') {
+            return !rawCountry || rawCountry === 'TR' || rawCountry === 'TUR' || rawCountry === 'TURKEY';
+        }
+        return ['TÜRKPATENT', 'TURKPATENT', 'TPE', 'TP', 'TR', 'YURTİÇİ', 'YURTICI'].includes(rawOrigin);
+    }
+
+    _parseTRorISODate(rawVal) {
+        if (!rawVal) return null;
+        if (rawVal instanceof Date) {
+            if (isNaN(rawVal.getTime())) return null;
+            const c = new Date(rawVal);
+            c.setHours(0, 0, 0, 0);
+            return c;
+        }
+        const s = String(rawVal).trim();
+        const trMatch = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+        if (trMatch) {
+            const d = new Date(Number(trMatch[3]), Number(trMatch[2]) - 1, Number(trMatch[1]));
+            d.setHours(0, 0, 0, 0);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const d = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+            d.setHours(0, 0, 0, 0);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        return null;
+    }
+
+    _calculateOperationalDueDate(officialDueDate, isNonTurkpatent = false) {
+        const official = new Date(officialDueDate);
+        official.setHours(0, 0, 0, 0);
+
+        let operational = new Date(official);
+
+        if (isNonTurkpatent) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const twoMonthsFromToday = addMonthsToDate(today, 2);
+            twoMonthsFromToday.setHours(0, 0, 0, 0);
+
+            if (official < twoMonthsFromToday) {
+                operational.setDate(operational.getDate() - 15);
+            } else {
+                operational = addMonthsToDate(official, -1);
+            }
+        } else {
+            operational.setDate(operational.getDate() - 3);
+        }
+
+        while (isWeekend(operational) || isHoliday(operational, TURKEY_HOLIDAYS)) {
+            operational.setDate(operational.getDate() - 1);
+        }
+        return operational;
+    }
+
+    _ensureDeadlineHintElement(displayInput) {
+        if (!displayInput) return null;
+        const formGroup = displayInput.closest('.form-group') || displayInput.parentElement;
+        if (!formGroup) return null;
+        let hint = document.getElementById('officialDeadlineModeHint');
+        if (!hint) {
+            hint = document.createElement('small');
+            hint.id = 'officialDeadlineModeHint';
+            hint.className = 'form-text mt-1';
+            formGroup.appendChild(hint);
+        }
+        return hint;
+    }
+
+    _syncOfficialDeadlineEditability() {
+        const displayInput = document.getElementById('calculatedDeadlineDisplay');
+        if (!displayInput) return;
+
+        const isSuit = this.matchedEntityType === 'suit';
+        const isEditable = Boolean(this.matchedRecord) && !isSuit && !this._isTurkpatentRecord(this.matchedRecord);
+
+        if (!isEditable && displayInput._flatpickr) {
+            const currentVal = displayInput.value;
+            displayInput._flatpickr.destroy();
+            displayInput.value = currentVal;
+        }
+
+        if (isEditable) {
+            displayInput.removeAttribute('readonly');
+            displayInput.style.cursor = 'pointer';
+            displayInput.placeholder = 'gg.aa.yyyy (Değiştirilebilir)';
+
+            if (window.flatpickr && !displayInput._flatpickr) {
+                window.flatpickr(displayInput, {
+                    dateFormat: 'd.m.Y',
+                    allowInput: true,
+                    clickOpens: true,
+                    locale: 'tr',
+                    onChange: (selectedDates) => {
+                        if (selectedDates && selectedDates[0]) {
+                            const d = new Date(selectedDates[0]);
+                            d.setHours(0, 0, 0, 0);
+                            this._manualOfficialDeadlineDate = d;
+                            this._renderDeadlineOperationalPreview(d, true);
+                        }
+                    },
+                    onClose: (_selectedDates, dateStr) => {
+                        const parsed = this._parseTRorISODate(dateStr);
+                        if (parsed) {
+                            this._manualOfficialDeadlineDate = parsed;
+                            this._renderDeadlineOperationalPreview(parsed, true);
+                        } else if (!dateStr || !dateStr.trim()) {
+                            this._manualOfficialDeadlineDate = null;
+                        }
+                    }
+                });
+            }
+        } else {
+            displayInput.setAttribute('readonly', 'readonly');
+            displayInput.style.cursor = 'default';
+            displayInput.placeholder = 'Otomatik hesaplanır';
+        }
+    }
+
+    _renderDeadlineOperationalPreview(officialDate, isNonTurkpatent) {
+        const displayInput = document.getElementById('calculatedDeadlineDisplay');
+        const hint = this._ensureDeadlineHintElement(displayInput);
+        if (!hint) return;
+
+        if (!officialDate || isNaN(officialDate.getTime())) {
+            hint.innerHTML = isNonTurkpatent
+                ? '<span class="text-info"><i class="fas fa-edit mr-1"></i>Yurtdışı menşeli dosya: Resmi son tarihi takvimden seçebilir veya gg.aa.yyyy olarak değiştirebilirsiniz.</span>'
+                : '';
+            return;
+        }
+
+        const opDate = this._calculateOperationalDueDate(officialDate, isNonTurkpatent);
+        const opStr = opDate.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+        if (isNonTurkpatent) {
+            hint.innerHTML = `<span class="text-primary font-weight-bold"><i class="fas fa-edit mr-1"></i>Menşe TÜRKPATENT dışı (Değiştirilebilir)</span> · <span class="text-dark">Operasyonel Son Tarih: <strong>${opStr}</strong></span>`;
+        } else {
+            hint.innerHTML = `<span class="text-muted">Operasyonel Son Tarih: <strong>${opStr}</strong></span>`;
+        }
+    }
+
     updateCalculatedDeadline() {
         const dateVal = document.getElementById('detectedDate')?.value;
         const typeId = document.getElementById('detectedType')?.value;
         const displayInput = document.getElementById('calculatedDeadlineDisplay');
-        
-        if (!dateVal || !typeId || !displayInput) {
-            if(displayInput) displayInput.value = "";
+
+        this._syncOfficialDeadlineEditability();
+        const isNonTP = Boolean(this.matchedRecord) && !this._isTurkpatentRecord(this.matchedRecord);
+
+        if (!typeId || !displayInput) {
+            if (displayInput) {
+                if (displayInput._flatpickr) displayInput._flatpickr.clear();
+                displayInput.value = '';
+            }
+            this._renderDeadlineOperationalPreview(null, isNonTP);
             return;
         }
 
+        if (isNonTP && this._manualOfficialDeadlineDate instanceof Date && !isNaN(this._manualOfficialDeadlineDate.getTime())) {
+            const formattedManual = this._manualOfficialDeadlineDate.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            if (displayInput._flatpickr) {
+                displayInput._flatpickr.setDate(this._manualOfficialDeadlineDate, false);
+            } else {
+                displayInput.value = formattedManual;
+            }
+            this._renderDeadlineOperationalPreview(this._manualOfficialDeadlineDate, true);
+            return;
+        }
+
+        if (!dateVal) {
+            if (displayInput._flatpickr) displayInput._flatpickr.clear();
+            displayInput.value = '';
+            this._renderDeadlineOperationalPreview(null, isNonTP);
+            return;
+        }
+
+        const parentTxId = document.getElementById('parentTransactionSelect')?.value || '';
+        const parentTx = (this.currentTransactions || []).find(t => String(t.id) === String(parentTxId));
+        const parentTypeId = String(parentTx?.transaction_type_id || parentTx?.type || '');
+        const ownerType = String(this.matchedRecord?.recordOwnerType || this.matchedRecord?.record_owner_type || '').toLowerCase().trim();
+
         const typeObj = this.allTransactionTypes.find(t => String(t.id) === String(typeId));
-        let duePeriod = typeObj ? (typeObj.due_period !== undefined ? typeObj.due_period : typeObj.duePeriod) : 0;
+        const contextualRule = (parentTypeId === '68' && ['40', '43', '100'].includes(String(typeId)))
+            ? resolveTrademarkContextualTaskRule(typeObj, parentTypeId, ownerType)
+            : null;
+
+        let duePeriod = contextualRule?.duePeriod
+            ?? (typeObj ? (typeObj.due_period !== undefined ? typeObj.due_period : typeObj.duePeriod) : 0);
         duePeriod = Number(duePeriod) || 0;
 
         if (!typeObj || duePeriod === 0) {
-            displayInput.value = "Son Süre Hesaplanmaz";
+            if (displayInput._flatpickr) displayInput._flatpickr.clear();
+            displayInput.value = isNonTP ? '' : 'Son Süre Hesaplanmaz';
+            if (isNonTP) displayInput.placeholder = 'Süre girilmedi (Seçmek için tıklayın)';
+            this._renderDeadlineOperationalPreview(null, isNonTP);
             return;
         }
 
-        const deliveryDate = new Date(dateVal);
+        const deliveryDate = this._parseTRorISODate(dateVal) || new Date(dateVal);
         let officialDate = addMonthsToDate(deliveryDate, duePeriod);
         officialDate = findNextWorkingDay(officialDate, TURKEY_HOLIDAYS);
-        
-        displayInput.value = officialDate.toLocaleDateString('tr-TR');
+
+        const formatted = officialDate.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        if (displayInput._flatpickr) {
+            displayInput._flatpickr.setDate(officialDate, false);
+        } else {
+            displayInput.value = formatted;
+        }
+
+        this._renderDeadlineOperationalPreview(officialDate, isNonTP);
     }
 
     showNotificationRecoveryButton() {
@@ -626,8 +828,11 @@ export class DocumentReviewManager {
                 }
                 
                 this.matchedRecord.resolvedNames = namesList.length > 0 ? namesList.join(', ') : '-';
+                this._manualOfficialDeadlineDate = null;
                 this.renderHeader(); 
                 await this.loadParentTransactions(recordId);
+                this._syncOfficialDeadlineEditability();
+                this.updateCalculatedDeadline();
                 showNotification('Kayıt seçildi: ' + this.matchedRecord.title, 'success');
 
                 document.dispatchEvent(new CustomEvent('record-selected', { detail: { recordId: recordId } }));
@@ -1804,20 +2009,27 @@ export class DocumentReviewManager {
             const triggeredAt = new Date();
             let notificationOfficialDate = null;
             if (shouldTriggerTask) {
-                const deliveryDate = new Date(deliveryDateStr);
+                const deliveryDate = this._parseTRorISODate(deliveryDateStr) || new Date(deliveryDateStr);
+                const isNonTP = !this._isTurkpatentRecord(this.matchedRecord);
+
                 // Kabul (40) işlem türü yenilemede de kullanılıyor (22).
                 // 68/self için DB kuralındaki iki ay esas alınır; global type 40 değişmez.
                 let duePeriod = cancellationDecisionRule?.duePeriod
                     ?? Number(effectiveChildTypeObj?.duePeriod || effectiveChildTypeObj?.due_period || 0);
-                
+
                 let officialDueDate = addMonthsToDate(deliveryDate, duePeriod);
                 officialDueDate = findNextWorkingDay(officialDueDate, TURKEY_HOLIDAYS);
-                notificationOfficialDate = officialDueDate;
-                let taskDueDate = new Date(officialDueDate);
-                taskDueDate.setDate(taskDueDate.getDate() - 3);
-                while (isWeekend(taskDueDate) || isHoliday(taskDueDate, TURKEY_HOLIDAYS)) {
-                    taskDueDate.setDate(taskDueDate.getDate() - 1);
+
+                if (isNonTP) {
+                    const uiInputVal = document.getElementById('calculatedDeadlineDisplay')?.value || '';
+                    const userSelectedOfficial = this._manualOfficialDeadlineDate || this._parseTRorISODate(uiInputVal);
+                    if (userSelectedOfficial instanceof Date && !isNaN(userSelectedOfficial.getTime())) {
+                        officialDueDate = new Date(userSelectedOfficial);
+                    }
                 }
+
+                notificationOfficialDate = officialDueDate;
+                let taskDueDate = this._calculateOperationalDueDate(officialDueDate, isNonTP);
 
                 let tasksToCreate = [];
                 if (cancellationDecisionRule) {

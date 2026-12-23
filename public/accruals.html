@@ -211,6 +211,35 @@
         }
         .filter-offcanvas .filter-group { margin-bottom: 15px; width: 100%; }
         .filter-offcanvas .filter-input, .filter-offcanvas .filter-select { width: 100%; }
+
+        /* --- ÇOKLU SEÇİM (MULTI-SELECT) DROPDOWN STİLLERİ --- */
+        .ms-dropdown { position: relative; width: 100%; }
+        .ms-toggle-btn {
+            width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;
+            background-color: #fff; color: #333; cursor: pointer; transition: all 0.2s ease;
+        }
+        .ms-toggle-btn:hover, .ms-dropdown.open .ms-toggle-btn {
+            border-color: #1e3c72; box-shadow: 0 0 0 3px rgba(30, 60, 114, 0.08);
+        }
+        .ms-toggle-text {
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; font-weight: 500;
+        }
+        .ms-toggle-text.has-selection { color: #1e3c72; font-weight: 700; }
+        .ms-menu {
+            display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+            background: #fff; border: 1px solid #d1d3e2; border-radius: 10px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.14); z-index: 1080;
+            max-height: 250px; overflow-y: auto; padding: 6px 0;
+        }
+        .ms-dropdown.open .ms-menu { display: block; }
+        .ms-item {
+            display: flex; align-items: center; gap: 9px; padding: 7px 14px; margin: 0;
+            cursor: pointer; font-size: 13.5px; color: #2c3e50; user-select: none; transition: background 0.15s;
+        }
+        .ms-item:hover { background: #f1f5f9; }
+        .ms-item input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: #1e3c72; }
+        .ms-divider { height: 1px; background: #e9ecef; margin: 4px 0; }
     </style>
 </head>
 <body>
@@ -276,9 +305,46 @@
                         </div>
                     </div>
                     <div class="filter-group">
-                        <label class="filter-label">Tahakkuk & Fatura Durumu</label>
-                        <select id="filterStatus" class="filter-select mb-2"><option value="all">Tahakkuk (Tümü)</option><option value="paid">Ödendi</option><option value="unpaid">Ödenmedi</option><option value="partially_paid">Kısmen Ödendi</option></select>
-                        <select id="filterInvoiceStatus" class="filter-select"><option value="all">Fatura (Tümü)</option><option value="not_invoiced">Fatura Kesilmedi</option><option value="draft">Taslak</option><option value="waiting">İşleniyor / Bekliyor</option><option value="sent">Gönderildi</option><option value="approved">Kabul Edildi</option><option value="rejected">Reddedildi</option><option value="cancelled">İptal Edildi</option><option value="failed">Hatalı</option></select>
+                        <label class="filter-label">Tahakkuk & Fatura Durumu <small class="text-muted font-weight-normal">(Çoklu Seçim)</small></label>
+
+                        <!-- Tahakkuk Durumu Çoklu Seçim -->
+                        <div class="ms-dropdown mb-2" id="msStatusDropdown">
+                            <button type="button" class="ms-toggle-btn" id="msStatusToggle">
+                                <span class="ms-toggle-text" id="msStatusLabel">Tahakkuk (Tümü)</span>
+                                <i class="fas fa-chevron-down text-muted" style="font-size:0.8em;"></i>
+                            </button>
+                            <div class="ms-menu">
+                                <label class="ms-item font-weight-bold text-primary">
+                                    <input type="checkbox" data-ms-all="status" checked> Tümü
+                                </label>
+                                <div class="ms-divider"></div>
+                                <label class="ms-item"><input type="checkbox" class="ms-status-chk" value="paid" data-label="Ödendi"> Ödendi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-status-chk" value="unpaid" data-label="Ödenmedi"> Ödenmedi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-status-chk" value="partially_paid" data-label="Kısmen Ödendi"> Kısmen Ödendi</label>
+                            </div>
+                        </div>
+
+                        <!-- Fatura Durumu Çoklu Seçim -->
+                        <div class="ms-dropdown" id="msInvoiceStatusDropdown">
+                            <button type="button" class="ms-toggle-btn" id="msInvoiceStatusToggle">
+                                <span class="ms-toggle-text" id="msInvoiceStatusLabel">Fatura (Tümü)</span>
+                                <i class="fas fa-chevron-down text-muted" style="font-size:0.8em;"></i>
+                            </button>
+                            <div class="ms-menu">
+                                <label class="ms-item font-weight-bold text-primary">
+                                    <input type="checkbox" data-ms-all="invoiceStatus" checked> Tümü
+                                </label>
+                                <div class="ms-divider"></div>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="not_invoiced" data-label="Fatura Kesilmedi"> Fatura Kesilmedi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="draft" data-label="Taslak"> Taslak</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="waiting" data-label="İşleniyor / Bekliyor"> İşleniyor / Bekliyor</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="sent" data-label="Gönderildi"> Gönderildi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="approved" data-label="Kabul Edildi"> Kabul Edildi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="rejected" data-label="Reddedildi"> Reddedildi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="cancelled" data-label="İptal Edildi"> İptal Edildi</label>
+                                <label class="ms-item"><input type="checkbox" class="ms-inv-status-chk" value="failed" data-label="Hatalı"> Hatalı</label>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="filter-group-title mt-4">Kayıt & Arama</div>
@@ -291,7 +357,7 @@
                     </div>
                     <div class="filter-group"><input type="text" id="filterSubject" class="filter-input" placeholder="Konu / Marka Adı..."></div>
                     <div class="filter-group"><input type="text" id="filterTask" class="filter-input" placeholder="İlgili İş (Örn: İtiraz, Yenileme)..."></div>
-                    <div class="filter-group"><input type="text" id="filterDescription" class="filter-input" placeholder="Açıklama içinde ara..."></div>
+                    <div class="filter-group"><input type="text" id="filterDescription" class="filter-input" placeholder="Açıklama veya SAS / Sipariş Kodu ara..."></div>
 
                     <!-- 🔥 YENİ EKLENEN YURTDIŞI İŞLEM FİLTRESİ -->
                     <div class="filter-group">

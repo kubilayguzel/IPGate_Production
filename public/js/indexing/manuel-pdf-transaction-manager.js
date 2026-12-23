@@ -1,7 +1,7 @@
 // public/js/indexing/manuel-pdf-transaction-manager.js
 
 import { authService, ipRecordsService, supabase, taskService } from '../../supabase-config.js';
-import { showNotification, debounce } from '../../utils.js';
+import { showNotification, debounce, addMonthsToDate, findNextWorkingDay, isWeekend, isHoliday, TURKEY_HOLIDAYS } from '../../utils.js';
 
 const INCOMING_DOCS_COLLECTION = 'incoming_documents';
 const STORAGE_BUCKET = 'documents';
@@ -179,19 +179,37 @@ export class ManuelPdfTransactionManager {
         });
         
         document.getElementById('specificManualTransactionType')?.addEventListener('change', () => {
+            this._manualOfficialDeadlineDate = null;
             this.updateManualChildOptions();
             this.updateCancellationNoticeFields();
+            this.updateManualCalculatedDeadline();
             this.checkFormCompleteness();
         });
 
         document.getElementById('manualChildTransactionType')?.addEventListener('change', () => {
+            this._manualOfficialDeadlineDate = null;
             this.updateManualParentOptions();
             this.updateCancellationNoticeFields();
+            this.updateManualCalculatedDeadline();
             this.checkFormCompleteness();
         });
 
-        document.getElementById('manualExistingParentSelect')?.addEventListener('change', () => this.checkFormCompleteness());
-                 
+        document.getElementById('manualExistingParentSelect')?.addEventListener('change', () => {
+            this.updateManualCalculatedDeadline();
+            this.checkFormCompleteness();
+        });
+
+        const deliveryEl = document.getElementById('manualTransactionDeliveryDate');
+        if (deliveryEl) {
+            ['change', 'input'].forEach(evtName => {
+                deliveryEl.addEventListener(evtName, () => {
+                    this._manualOfficialDeadlineDate = null;
+                    this.updateManualCalculatedDeadline();
+                });
+            });
+        }
+
+        this._ensureManualOfficialDeadlineField();
         this.setupManualTransactionListeners();
     }
 
@@ -592,12 +610,12 @@ export class ManuelPdfTransactionManager {
         container.style.display = 'block';
 
         try {
-            // 1. ADIM: MÜŞTERİ PORTFÖYÜNDE (trademarks tablosu) ARA
+            // 1. ADIM: MÜŞTERİ PORTFÖYÜNDE ARA (WIPO/ARIPO IR ve ülke kodu dahil)
             const { data: portfolioData, error: pError } = await supabase
                 .from('portfolio_list_view')
-                .select('id, application_number, brand_name, origin, status, record_owner_type, applicants_json')
-                .or(`application_number.ilike.%${rawQuery}%,brand_name.ilike.%${rawQuery}%`)
-                .limit(10);
+                .select('id, application_number, wipo_ir, aripo_ir, country_code, brand_name, origin, status, record_owner_type, applicants_json')
+                .or(`application_number.ilike.%${rawQuery}%,brand_name.ilike.%${rawQuery}%,wipo_ir.ilike.%${rawQuery}%,aripo_ir.ilike.%${rawQuery}%`)
+                .limit(15);
 
             if (pError) console.error("Portföy arama hatası:", pError);
 
@@ -631,8 +649,9 @@ export class ManuelPdfTransactionManager {
                     item.style.cssText = `padding: 10px 15px; cursor: pointer; border-bottom: 1px solid #eee; transition: background 0.2s;`;
                     
                     const title = record.brand_name || '(İsimsiz)';
-                    const appNo = record.application_number || '-';
-                    const originStr = record.origin || 'TR';
+                    const appNo = record.application_number || record.wipo_ir || record.aripo_ir || '-';
+                    const originStr = record.origin || 'TÜRKPATENT';
+                    const countryStr = record.country_code || '';
 
                     // Tıklama efekti için hover olayı
                     item.onmouseover = () => item.style.background = '#f8f9fa';
@@ -652,6 +671,7 @@ export class ManuelPdfTransactionManager {
                             title: title,
                             applicationNumber: appNo,
                             origin: originStr,
+                            country_code: countryStr,
                             recordOwnerType: record.record_owner_type,
                             client_id: record.client_id,
                             applicants_json: record.applicants_json,
@@ -748,18 +768,239 @@ export class ManuelPdfTransactionManager {
 
         this.populateManualTransactionTypeSelect();
         
+        this._manualOfficialDeadlineDate = null;
         this.currentRecordTransactions = [];
         ipRecordsService.getRecordTransactions(record.id).then(res => {
             if(res.success) this.currentRecordTransactions = res.data || [];
+            this.updateManualCalculatedDeadline();
         });
+        this._syncManualOfficialDeadlineEditability();
+        this.updateManualCalculatedDeadline();
         this.checkFormCompleteness();
     }
 
     clearSelectedRecordManual() {
         this.selectedRecordManual = null;
+        this._manualOfficialDeadlineDate = null;
         document.getElementById('selectedRecordContainerManual').style.display = 'none';
         document.getElementById('selectedRecordEmptyManual').style.display = 'block';
+        this._syncManualOfficialDeadlineEditability();
+        this.updateManualCalculatedDeadline();
         this.checkFormCompleteness();
+    }
+
+    _isTurkpatentManualRecord(record = this.selectedRecordManual) {
+        if (!record) return true;
+        if (record._isSuit || record.entityType === 'suit') return true;
+        if (record._isBulletin) return true;
+
+        const rawOrigin = String(record.origin || '').toLocaleUpperCase('tr-TR').trim();
+        const rawCountry = String(record.country_code || record.countryCode || record.country || '').toUpperCase().trim();
+
+        if (!rawOrigin || rawOrigin === '-') {
+            return !rawCountry || rawCountry === 'TR' || rawCountry === 'TUR' || rawCountry === 'TURKEY';
+        }
+        return ['TÜRKPATENT', 'TURKPATENT', 'TPE', 'TP', 'TR', 'YURTİÇİ', 'YURTICI'].includes(rawOrigin);
+    }
+
+    _parseManualDate(rawVal) {
+        if (!rawVal) return null;
+        if (rawVal instanceof Date) {
+            if (isNaN(rawVal.getTime())) return null;
+            const c = new Date(rawVal);
+            c.setHours(0, 0, 0, 0);
+            return c;
+        }
+        const s = String(rawVal).trim();
+        const trMatch = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+        if (trMatch) {
+            const d = new Date(Number(trMatch[3]), Number(trMatch[2]) - 1, Number(trMatch[1]));
+            d.setHours(0, 0, 0, 0);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const d = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+            d.setHours(0, 0, 0, 0);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        return null;
+    }
+
+    _calculateManualOperationalDueDate(officialDueDate, isNonTurkpatent = false) {
+        const official = new Date(officialDueDate);
+        official.setHours(0, 0, 0, 0);
+
+        let operational = new Date(official);
+
+        if (isNonTurkpatent) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const twoMonthsFromToday = addMonthsToDate(today, 2);
+            twoMonthsFromToday.setHours(0, 0, 0, 0);
+
+            if (official < twoMonthsFromToday) {
+                operational.setDate(operational.getDate() - 15);
+            } else {
+                operational = addMonthsToDate(official, -1);
+            }
+        } else {
+            operational.setDate(operational.getDate() - 3);
+        }
+
+        while (isWeekend(operational) || isHoliday(operational, TURKEY_HOLIDAYS)) {
+            operational.setDate(operational.getDate() - 1);
+        }
+        return operational;
+    }
+
+    _ensureManualOfficialDeadlineField() {
+        if (document.getElementById('manualOfficialDeadlineGroup')) return;
+        const deliveryInput = document.getElementById('manualTransactionDeliveryDate');
+        const deliveryGroup = deliveryInput?.closest('.form-group');
+        if (!deliveryGroup) return;
+
+        const groupHtml = `
+            <div class="form-group" id="manualOfficialDeadlineGroup">
+                <label class="form-label text-danger font-weight-bold">Resmi Son Cevap Tarihi</label>
+                <div class="input-group shadow-sm">
+                    <div class="input-group-prepend">
+                        <span class="input-group-text bg-white border-danger"><i class="fas fa-hourglass-end text-danger"></i></span>
+                    </div>
+                    <input type="text" id="manualCalculatedDeadlineDisplay" class="form-control border-left-0 pl-0 border-danger text-danger font-weight-bold bg-white" readonly placeholder="Otomatik hesaplanır">
+                </div>
+                <small id="manualOfficialDeadlineHint" class="form-text mt-1"></small>
+            </div>
+        `;
+        deliveryGroup.insertAdjacentHTML('afterend', groupHtml);
+    }
+
+    _syncManualOfficialDeadlineEditability() {
+        this._ensureManualOfficialDeadlineField();
+        const groupEl = document.getElementById('manualOfficialDeadlineGroup');
+        const displayInput = document.getElementById('manualCalculatedDeadlineDisplay');
+        if (!displayInput) return;
+
+        const isSuit = Boolean(this.selectedRecordManual?._isSuit);
+        if (groupEl) groupEl.style.display = isSuit ? 'none' : 'block';
+
+        const isEditable = Boolean(this.selectedRecordManual) && !isSuit && !this._isTurkpatentManualRecord(this.selectedRecordManual);
+
+        if (!isEditable && displayInput._flatpickr) {
+            const cur = displayInput.value;
+            displayInput._flatpickr.destroy();
+            displayInput.value = cur;
+        }
+
+        if (isEditable) {
+            displayInput.removeAttribute('readonly');
+            displayInput.style.cursor = 'pointer';
+            displayInput.placeholder = 'gg.aa.yyyy (Değiştirilebilir)';
+
+            if (window.flatpickr && !displayInput._flatpickr) {
+                window.flatpickr(displayInput, {
+                    dateFormat: 'd.m.Y',
+                    allowInput: true,
+                    clickOpens: true,
+                    locale: 'tr',
+                    onChange: (selectedDates) => {
+                        if (selectedDates && selectedDates[0]) {
+                            const d = new Date(selectedDates[0]);
+                            d.setHours(0, 0, 0, 0);
+                            this._manualOfficialDeadlineDate = d;
+                            this._renderManualDeadlineHint(d, true);
+                        }
+                    },
+                    onClose: (_selectedDates, dateStr) => {
+                        const parsed = this._parseManualDate(dateStr);
+                        if (parsed) {
+                            this._manualOfficialDeadlineDate = parsed;
+                            this._renderManualDeadlineHint(parsed, true);
+                        } else if (!dateStr || !dateStr.trim()) {
+                            this._manualOfficialDeadlineDate = null;
+                        }
+                    }
+                });
+            }
+        } else {
+            displayInput.setAttribute('readonly', 'readonly');
+            displayInput.style.cursor = 'default';
+            displayInput.placeholder = 'Otomatik hesaplanır';
+        }
+    }
+
+    _renderManualDeadlineHint(officialDate, isNonTP) {
+        const hint = document.getElementById('manualOfficialDeadlineHint');
+        if (!hint) return;
+        if (!officialDate || isNaN(officialDate.getTime())) {
+            hint.innerHTML = isNonTP
+                ? '<span class="text-info"><i class="fas fa-edit mr-1"></i>Yurtdışı menşeli dosya: Resmi son tarihi takvimden seçebilir veya gg.aa.yyyy olarak değiştirebilirsiniz.</span>'
+                : '';
+            return;
+        }
+        const opDate = this._calculateManualOperationalDueDate(officialDate, isNonTP);
+        const opStr = opDate.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        if (isNonTP) {
+            hint.innerHTML = `<span class="text-primary font-weight-bold"><i class="fas fa-edit mr-1"></i>Menşe TÜRKPATENT dışı (Değiştirilebilir)</span> · <span class="text-dark">Operasyonel Son Tarih: <strong>${opStr}</strong></span>`;
+        } else {
+            hint.innerHTML = `<span class="text-muted">Operasyonel Son Tarih: <strong>${opStr}</strong></span>`;
+        }
+    }
+
+    updateManualCalculatedDeadline() {
+        this._syncManualOfficialDeadlineEditability();
+        const displayInput = document.getElementById('manualCalculatedDeadlineDisplay');
+        if (!displayInput) return;
+
+        const isNonTP = Boolean(this.selectedRecordManual) && !this._isTurkpatentManualRecord(this.selectedRecordManual);
+        const parentTypeId = document.getElementById('specificManualTransactionType')?.value || '';
+        const childTypeId = document.getElementById('manualChildTransactionType')?.value || '';
+        const targetTypeId = childTypeId || parentTypeId;
+        const rawDelivery = document.getElementById('manualTransactionDeliveryDate')?.value || '';
+
+        if (!targetTypeId) {
+            if (displayInput._flatpickr) displayInput._flatpickr.clear();
+            displayInput.value = '';
+            this._renderManualDeadlineHint(null, isNonTP);
+            return;
+        }
+
+        if (isNonTP && this._manualOfficialDeadlineDate instanceof Date && !isNaN(this._manualOfficialDeadlineDate.getTime())) {
+            const fmt = this._manualOfficialDeadlineDate.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            if (displayInput._flatpickr) displayInput._flatpickr.setDate(this._manualOfficialDeadlineDate, false);
+            else displayInput.value = fmt;
+            this._renderManualDeadlineHint(this._manualOfficialDeadlineDate, true);
+            return;
+        }
+
+        const deliveryDate = this._parseManualDate(rawDelivery);
+        if (!deliveryDate) {
+            if (displayInput._flatpickr) displayInput._flatpickr.clear();
+            displayInput.value = '';
+            this._renderManualDeadlineHint(null, isNonTP);
+            return;
+        }
+
+        const typeObj = this.allTransactionTypes.find(t => String(t.id) === String(targetTypeId));
+        let duePeriod = typeObj ? (typeObj.due_period !== undefined ? typeObj.due_period : typeObj.duePeriod) : 0;
+        duePeriod = Number(duePeriod) || 0;
+
+        if (!typeObj || duePeriod === 0) {
+            if (displayInput._flatpickr) displayInput._flatpickr.clear();
+            displayInput.value = isNonTP ? '' : 'Son Süre Hesaplanmaz';
+            if (isNonTP) displayInput.placeholder = 'Süre girilmedi (Seçmek için tıklayın)';
+            this._renderManualDeadlineHint(null, isNonTP);
+            return;
+        }
+
+        let officialDate = addMonthsToDate(deliveryDate, duePeriod);
+        officialDate = findNextWorkingDay(officialDate, TURKEY_HOLIDAYS);
+
+        const formatted = officialDate.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        if (displayInput._flatpickr) displayInput._flatpickr.setDate(officialDate, false);
+        else displayInput.value = formatted;
+
+        this._renderManualDeadlineHint(officialDate, isNonTP);
     }
 
     populateManualTransactionTypeSelect() {
@@ -1359,19 +1600,24 @@ export class ManuelPdfTransactionManager {
                     if (isCancellationNotice) throw new Error('39 – Kullanım İspatı işinin oluşturulması için müvekkil belirlenmelidir.');
                     showNotification("Bu evrak bir müvekkile bağlı değil. Görev oluşturulamadı!", "error");
                 } else {
-                    const baseDate = deliveryDateStr ? new Date(deliveryDateStr) : new Date();
-                    const duePeriod = typeObj.due_period ? Number(typeObj.due_period) : 60;
-                    // 99: tıpkı İtiraz Bildirimi gibi resmi süre = 1 ay.
-                    // Diğer mevcut manuel indeksleme süre kuralları korunur.
-                    if (isCancellationNotice && typeObj.due_period_unit === 'months') {
-                        const initialDay = baseDate.getDate();
-                        baseDate.setDate(1);
-                        baseDate.setMonth(baseDate.getMonth() + duePeriod);
-                        const lastDayOfTargetMonth = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0).getDate();
-                        baseDate.setDate(Math.min(initialDay, lastDayOfTargetMonth));
-                    } else {
-                        baseDate.setDate(baseDate.getDate() + duePeriod);
+                    const parsedDelivery = this._parseManualDate(deliveryDateStr) || new Date();
+                    const isNonTP = !this._isTurkpatentManualRecord(this.selectedRecordManual);
+                    const rawDuePeriod = typeObj ? (typeObj.due_period !== undefined ? typeObj.due_period : typeObj.duePeriod) : 0;
+                    const duePeriod = Number(rawDuePeriod) || 0;
+
+                    let baseOfficialDate = duePeriod > 0
+                        ? findNextWorkingDay(addMonthsToDate(parsedDelivery, duePeriod), TURKEY_HOLIDAYS)
+                        : new Date(parsedDelivery);
+
+                    if (isNonTP) {
+                        const uiOfficialStr = document.getElementById('manualCalculatedDeadlineDisplay')?.value || '';
+                        const manualOverride = this._manualOfficialDeadlineDate || this._parseManualDate(uiOfficialStr);
+                        if (manualOverride instanceof Date && !isNaN(manualOverride.getTime())) {
+                            baseOfficialDate = new Date(manualOverride);
+                        }
                     }
+
+                    const baseOperationalDate = this._calculateManualOperationalDueDate(baseOfficialDate, isNonTP);
 
                     for (const tType of tasksToCreate) {
                         console.log(`⏳ [SİSTEM] ${tType} numaralı görev oluşturuluyor...`);
@@ -1389,18 +1635,18 @@ export class ManuelPdfTransactionManager {
                                 console.warn('66 nolu görev için atama kuralı okunamadı:', err);
                             }
                         }
-                        
+
                         // 66 - İtiraz/Dava Değerlendirme görevi için özel son tarih kuralı:
                         // Tetiklenme anı + 5 takvim günü; ancak mevcut normal resmi son tarihi geçemez.
                         const taskCreatedAt = new Date();
-                        let taskOfficialDueDate = new Date(baseDate);
-                        let taskOperationalDueDate = null;
+                        let taskOfficialDueDate = new Date(baseOfficialDate);
+                        let taskOperationalDueDate = new Date(baseOperationalDate);
 
                         if (String(tType) === "66") {
                             const evaluationFiveDayDeadline = new Date(taskCreatedAt);
                             evaluationFiveDayDeadline.setDate(evaluationFiveDayDeadline.getDate() + 5);
 
-                            const normalOfficialDueDate = new Date(baseDate);
+                            const normalOfficialDueDate = new Date(baseOfficialDate);
                             const evaluationDeadline = evaluationFiveDayDeadline.getTime() > normalOfficialDueDate.getTime()
                                 ? normalOfficialDueDate
                                 : evaluationFiveDayDeadline;
@@ -1421,7 +1667,7 @@ export class ManuelPdfTransactionManager {
                             task_owner_id: String(taskOwnerId),
                             transaction_id: finalParentId ? String(finalParentId) : null,
                             official_due_date: taskOfficialDueDate.toISOString(),
-                            ...(String(tType) === "66" ? { operational_due_date: taskOperationalDueDate.toISOString() } : {}),
+                            operational_due_date: taskOperationalDueDate.toISOString(),
                             details: {
                                 ...(isCancellationNotice ? { cancellation_applicant: cancellationApplicant, parent_transaction_type_id: '68' } : {}),
                                 // portfolio_manager modunda nihai e-posta da DB trigger tarafından senkronize edilir.
@@ -1464,7 +1710,7 @@ export class ManuelPdfTransactionManager {
                 type: targetTypeId,
                 transactionHierarchy: isChild ? 'child' : 'parent',
                 parentId: finalParentId,
-                date: deliveryDateStr ? new Date(deliveryDateStr).toISOString() : null,
+                date: deliveryDateStr ? (this._parseManualDate(deliveryDateStr) || new Date()).toISOString() : null,
                 description: typeObj ? typeObj.name : notes,
                 notes: notes,
                 ...(isCancellationNotice ? { oppositionOwner: cancellationApplicant } : {}),
@@ -1495,7 +1741,7 @@ export class ManuelPdfTransactionManager {
                             file_path: doc.path, 
                             document_source: 'manual_entry',
                             status: 'indexed',
-                            teblig_tarihi: deliveryDateStr ? new Date(deliveryDateStr).toISOString() : new Date().toISOString(),
+                            teblig_tarihi: deliveryDateStr ? (this._parseManualDate(deliveryDateStr) || new Date()).toISOString() : new Date().toISOString(),
                             ip_record_id: this.selectedRecordManual.id,
                             created_transaction_id: newTransactionId,
                             transaction_type_id: targetTypeId,
@@ -1529,9 +1775,13 @@ export class ManuelPdfTransactionManager {
     }
 
     resetForm() {
-        ['recordSearchInputManual', 'manualTransactionDeliveryDate', 'manualTransactionNotes', 'manualCancellationApplicant'].forEach(id => {
+        this._manualOfficialDeadlineDate = null;
+        ['recordSearchInputManual', 'manualTransactionDeliveryDate', 'manualCalculatedDeadlineDisplay', 'manualTransactionNotes', 'manualCancellationApplicant'].forEach(id => {
             const el = document.getElementById(id);
-            if (el) el.value = '';
+            if (el) {
+                if (el._flatpickr) el._flatpickr.clear();
+                el.value = '';
+            }
         });
         const select = document.getElementById('specificManualTransactionType');
         if (select) select.selectedIndex = 0;

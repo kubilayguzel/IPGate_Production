@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             this.freestyleFormManager = null;
             this.state = {
                 activeTab: 'main',       
-                filters: { department: '', type: '', startDate: '', endDate: '', status: 'all', invoiceStatus: 'all', field: '', party: '', fileNo: '', subject: '', task: '', description: '', foreignReceipt: 'all', foreignAdvisor: 'all', isForeign: 'all' },
+                filters: { department: '', type: '', startDate: '', endDate: '', status: [], invoiceStatus: [], field: '', party: '', fileNo: '', subject: '', task: '', description: '', foreignReceipt: 'all', foreignAdvisor: 'all', isForeign: 'all' },
                 sort: { column: 'createdAt', direction: 'desc' },
                 selectedIds: new Set(),
                 itemsPerPage: 50 
@@ -823,8 +823,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if(f.department) count++;
                 if(f.type) count++;
                 if(f.startDate || f.endDate) count++; 
-                if(f.status !== 'all') count++;
-                if(f.invoiceStatus !== 'all') count++;
+                if(Array.isArray(f.status) ? f.status.length > 0 : (f.status && f.status !== 'all')) count++;
+                if(Array.isArray(f.invoiceStatus) ? f.invoiceStatus.length > 0 : (f.invoiceStatus && f.invoiceStatus !== 'all')) count++;
                 if(f.field) count++;
                 if(f.party) count++;
                 if(f.fileNo) count++;
@@ -854,48 +854,121 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
 
-            // 🔥 YENİ: Input listesi ve filtre metodu
-            const filterInputs = ['filterDepartment', 'filterType', 'filterStartDate', 'filterEndDate', 'filterStatus', 'filterInvoiceStatus', 'filterField', 'filterParty', 'filterFileNo', 'filterSubject', 'filterTask', 'filterDescription', 'filterForeignReceipt', 'filterForeignAdvisor', 'filterIsForeign'];
-            const handleFilterChange = () => {
-            this.state.filters.department = document.getElementById('filterDepartment').value;
-            this.state.filters.type = document.getElementById('filterType').value;
-            this.state.filters.startDate = document.getElementById('filterStartDate').value;
-            this.state.filters.endDate = document.getElementById('filterEndDate').value;
-            this.state.filters.status = document.getElementById('filterStatus').value;
-            this.state.filters.invoiceStatus = document.getElementById('filterInvoiceStatus').value; // 🔥 Eklendi
-            this.state.filters.field = document.getElementById('filterField').value;
-            this.state.filters.party = document.getElementById('filterParty').value.trim();
-            this.state.filters.fileNo = document.getElementById('filterFileNo').value.trim();
-            this.state.filters.subject = document.getElementById('filterSubject').value.trim();
-            this.state.filters.task = document.getElementById('filterTask').value.trim();
-            this.state.filters.description = document.getElementById('filterDescription').value.trim();
-            this.state.filters.foreignReceipt = document.getElementById('filterForeignReceipt') ? document.getElementById('filterForeignReceipt').value : 'all';
-            this.state.filters.foreignAdvisor = document.getElementById('filterForeignAdvisor') ? document.getElementById('filterForeignAdvisor').value : 'all';
-            this.state.filters.isForeign = document.getElementById('filterIsForeign') ? document.getElementById('filterIsForeign').value : 'all';
-            updateFilterBadge(); // 🔥 YENİ: Filtre değiştikçe butondaki rakamı güncelle
-            this.renderPage();
-        };
+            // 🔥 ÇOKLU SEÇİM (TAHAKKUK & FATURA DURUMU) YÖNETİCİSİ
+            const syncMultiSelectSummary = (dropdownId, chkSelector, allKey, labelId, defaultText) => {
+                const chks = Array.from(document.querySelectorAll(chkSelector));
+                const allChk = document.querySelector(`input[data-ms-all="${allKey}"]`);
+                const labelEl = document.getElementById(labelId);
+                const selected = chks.filter(c => c.checked);
 
-            const debouncedFilter = () => { clearTimeout(this.filterDebounceTimer); this.filterDebounceTimer = setTimeout(handleFilterChange, 300); };
+                if (allChk) allChk.checked = selected.length === 0;
+                if (labelEl) {
+                    if (selected.length === 0) {
+                        labelEl.textContent = defaultText;
+                        labelEl.classList.remove('has-selection');
+                    } else if (selected.length <= 2) {
+                        labelEl.textContent = selected.map(c => c.dataset.label || c.value).join(', ');
+                        labelEl.classList.add('has-selection');
+                    } else {
+                        labelEl.textContent = `${selected.length} durum seçildi`;
+                        labelEl.classList.add('has-selection');
+                    }
+                }
+                return selected.map(c => c.value);
+            };
+
+            const bindMultiSelectDropdown = (dropdownId, toggleId, chkSelector, allKey, labelId, defaultText) => {
+                const dropdown = document.getElementById(dropdownId);
+                const toggleBtn = document.getElementById(toggleId);
+                if (!dropdown || !toggleBtn) return;
+
+                toggleBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    document.querySelectorAll('.ms-dropdown.open').forEach(d => {
+                        if (d !== dropdown) d.classList.remove('open');
+                    });
+                    dropdown.classList.toggle('open');
+                });
+
+                dropdown.querySelector('.ms-menu')?.addEventListener('click', (e) => e.stopPropagation());
+
+                const allChk = dropdown.querySelector(`input[data-ms-all="${allKey}"]`);
+                const itemChks = Array.from(dropdown.querySelectorAll(chkSelector));
+
+                allChk?.addEventListener('change', () => {
+                    itemChks.forEach(c => { c.checked = false; });
+                    allChk.checked = true;
+                    debouncedFilter();
+                });
+
+                itemChks.forEach(chk => {
+                    chk.addEventListener('change', () => {
+                        if (chk.checked && allChk) allChk.checked = false;
+                        if (!itemChks.some(c => c.checked) && allChk) allChk.checked = true;
+                        debouncedFilter();
+                    });
+                });
+            };
+
+            document.addEventListener('click', () => {
+                document.querySelectorAll('.ms-dropdown.open').forEach(d => d.classList.remove('open'));
+            });
+
+            // Input listesi ve filtre metodu
+            const filterInputs = ['filterDepartment', 'filterType', 'filterStartDate', 'filterEndDate', 'filterField', 'filterParty', 'filterFileNo', 'filterSubject', 'filterTask', 'filterDescription', 'filterForeignReceipt', 'filterForeignAdvisor', 'filterIsForeign'];
+            const handleFilterChange = () => {
+                this.state.filters.department = document.getElementById('filterDepartment')?.value || '';
+                this.state.filters.type = document.getElementById('filterType')?.value || '';
+                this.state.filters.startDate = document.getElementById('filterStartDate')?.value || '';
+                this.state.filters.endDate = document.getElementById('filterEndDate')?.value || '';
+
+                this.state.filters.status = syncMultiSelectSummary(
+                    'msStatusDropdown', '.ms-status-chk', 'status', 'msStatusLabel', 'Tahakkuk (Tümü)'
+                );
+                this.state.filters.invoiceStatus = syncMultiSelectSummary(
+                    'msInvoiceStatusDropdown', '.ms-inv-status-chk', 'invoiceStatus', 'msInvoiceStatusLabel', 'Fatura (Tümü)'
+                );
+
+                this.state.filters.field = document.getElementById('filterField')?.value || '';
+                this.state.filters.party = document.getElementById('filterParty')?.value.trim() || '';
+                this.state.filters.fileNo = document.getElementById('filterFileNo')?.value.trim() || '';
+                this.state.filters.subject = document.getElementById('filterSubject')?.value.trim() || '';
+                this.state.filters.task = document.getElementById('filterTask')?.value.trim() || '';
+                this.state.filters.description = document.getElementById('filterDescription')?.value.trim() || '';
+                this.state.filters.foreignReceipt = document.getElementById('filterForeignReceipt') ? document.getElementById('filterForeignReceipt').value : 'all';
+                this.state.filters.foreignAdvisor = document.getElementById('filterForeignAdvisor') ? document.getElementById('filterForeignAdvisor').value : 'all';
+                this.state.filters.isForeign = document.getElementById('filterIsForeign') ? document.getElementById('filterIsForeign').value : 'all';
+                updateFilterBadge();
+                this.renderPage();
+            };
+
+            const debouncedFilter = () => { clearTimeout(this.filterDebounceTimer); this.filterDebounceTimer = setTimeout(handleFilterChange, 250); };
             filterInputs.forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.addEventListener((el.type === 'date' || el.tagName === 'SELECT') ? 'change' : 'input', debouncedFilter);
             });
 
+            bindMultiSelectDropdown('msStatusDropdown', 'msStatusToggle', '.ms-status-chk', 'status', 'msStatusLabel', 'Tahakkuk (Tümü)');
+            bindMultiSelectDropdown('msInvoiceStatusDropdown', 'msInvoiceStatusToggle', '.ms-inv-status-chk', 'invoiceStatus', 'msInvoiceStatusLabel', 'Fatura (Tümü)');
+
             document.getElementById('btnClearFilters')?.addEventListener('click', () => {
                 filterInputs.forEach(id => {
                     const el = document.getElementById(id);
                     if (el) { 
-                        if(el.tagName === 'SELECT') {
-                            // 🔥 filterIsForeign eklendi
-                            el.value = (id === 'filterStatus' || id === 'filterInvoiceStatus' || id === 'filterForeignReceipt' || id === 'filterForeignAdvisor' || id === 'filterIsForeign') ? 'all' : ''; 
+                        if (el.tagName === 'SELECT') {
+                            el.value = (id === 'filterForeignReceipt' || id === 'filterForeignAdvisor' || id === 'filterIsForeign') ? 'all' : ''; 
                         } else { 
                             el.value = ''; 
                         } 
                     }
                 });
-                // State'i sıfırlarken isForeign'i de 'all' yapıyoruz
-                this.state.filters = { department: '', type: '', startDate: '', endDate: '', status: 'all', invoiceStatus: 'all', field: '', party: '', fileNo: '', subject: '', task: '', description: '', foreignReceipt: 'all', foreignAdvisor: 'all', isForeign: 'all' };
+
+                document.querySelectorAll('.ms-status-chk, .ms-inv-status-chk').forEach(c => { c.checked = false; });
+                syncMultiSelectSummary('msStatusDropdown', '.ms-status-chk', 'status', 'msStatusLabel', 'Tahakkuk (Tümü)');
+                syncMultiSelectSummary('msInvoiceStatusDropdown', '.ms-inv-status-chk', 'invoiceStatus', 'msInvoiceStatusLabel', 'Fatura (Tümü)');
+                document.querySelectorAll('.ms-dropdown.open').forEach(d => d.classList.remove('open'));
+
+                this.state.filters = { department: '', type: '', startDate: '', endDate: '', status: [], invoiceStatus: [], field: '', party: '', fileNo: '', subject: '', task: '', description: '', foreignReceipt: 'all', foreignAdvisor: 'all', isForeign: 'all' };
                 
                 updateFilterBadge(); 
                 this.renderPage();

@@ -228,8 +228,88 @@ function extractPriceFromText(text: string): number | null {
   return null;
 }
 
+const BARE_SHARED_PLATFORMS = new Set([
+  "facebook", "facebook.com", "fb.com",
+  "linkedin", "linkedin.com",
+  "instagram", "instagram.com",
+  "youtube", "youtube.com",
+  "twitter", "twitter.com", "x.com",
+  "trendyol", "trendyol.com",
+  "hepsiburada", "hepsiburada.com",
+  "n11", "n11.com",
+  "sahibinden", "sahibinden.com",
+  "amazon", "amazon.com.tr", "amazon.com",
+  "dolap", "dolap.com", "gardrops", "gardrops.com", "letgo", "letgo.com",
+  "akakce", "akakce.com", "cimri", "cimri.com",
+  "pazarama", "pazarama.com", "pttavm", "pttavm.com", "ciceksepeti", "ciceksepeti.com"
+]);
+
+function normalizeWhitelistToken(raw: string): { folded: string; compact: string; hasPath: boolean; isBarePlatform: boolean } {
+  let s = foldTR(raw)
+    .replace(/^https?:\/\//, "")
+    .replace(/^(?:www|m|mobile|web|tr-tr|tr|en-gb)\./, "")
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "")
+    .trim();
+  if (s.startsWith("fb.com/")) s = "facebook.com/" + s.slice(7);
+  const isBarePlatform = BARE_SHARED_PLATFORMS.has(s);
+  return {
+    folded: s,
+    compact: s.replace(/[^a-z0-9]/g, ""),
+    hasPath: s.includes("/"),
+    isBarePlatform,
+  };
+}
+
+function extractSocialOrStoreChannel(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    let host = u.hostname.toLowerCase().replace(/^(?:www|m|mobile|web|tr-tr|tr|en-gb)\./, "");
+    if (host === "fb.com") host = "facebook.com";
+    const decodedPath = (() => {
+      try { return decodeURIComponent(u.pathname); }
+      catch (_) { return u.pathname; }
+    })();
+    const segs = decodedPath.split("/").map((s) => s.trim()).filter(Boolean);
+
+    if (host === "facebook.com" || host.endsWith(".facebook.com")) {
+      const genericFirst = new Set(["watch", "reel", "reels", "share", "sharer", "photo", "photo.php", "permalink.php", "story.php", "events", "marketplace", "hashtag", "login"]);
+      if (segs[0] === "profile.php" && u.searchParams.get("id")) return `facebook.com/profile.php?id=${u.searchParams.get("id")}`;
+      if (segs[0] === "groups" && segs[1]) return `facebook.com/groups/${segs[1]}`;
+      if (segs[0] === "pages" && segs[1]) return segs[2] && /^\d+$/.test(segs[2]) ? `facebook.com/pages/${segs[1]}/${segs[2]}` : `facebook.com/pages/${segs[1]}`;
+      if (segs[0] === "people" && segs[1]) return `facebook.com/people/${segs[1]}`;
+      if (segs[0] && !genericFirst.has(segs[0].toLowerCase())) return `facebook.com/${segs[0]}`;
+      return "";
+    }
+    if (host === "linkedin.com" || host.endsWith(".linkedin.com")) {
+      if (["company", "in", "school", "showcase"].includes((segs[0] || "").toLowerCase()) && segs[1]) {
+        return `linkedin.com/${segs[0].toLowerCase()}/${segs[1]}`;
+      }
+      if ((segs[0] || "").toLowerCase() === "posts" && segs[1]) {
+        const actor = segs[1].split("_")[0];
+        if (actor && actor.length >= 2) return `linkedin.com/${actor}`;
+      }
+      return "";
+    }
+    if (host === "instagram.com" || host.endsWith(".instagram.com")) {
+      const igGeneric = new Set(["p", "reel", "reels", "tv", "explore", "stories", "accounts"]);
+      if (segs[0] && !igGeneric.has(segs[0].toLowerCase())) return `instagram.com/${segs[0]}`;
+      return "";
+    }
+    return "";
+  } catch (_) {
+    return "";
+  }
+}
+
 function detectPlatformInfo(urlStr: string, fallbackHint = "", isCorporateMode = false): { key: string; label: string } {
   const lower = String(urlStr || "").toLowerCase();
+  if (lower.includes("facebook.com") || lower.includes("fb.com")) {
+    return { key: "independent_web", label: "Facebook" };
+  }
+  if (lower.includes("linkedin.com")) {
+    return { key: "independent_web", label: "LinkedIn" };
+  }
   for (const [key, def] of Object.entries(PLATFORM_DEFS)) {
     for (const dom of def.domains) {
       if (lower.includes(dom)) {
@@ -1022,13 +1102,55 @@ function evaluateCandidateRisk(
     }
   }
 
-  // 3. Beyaz Liste (Yetkili Satıcı / Resmi Site) Kontrolü
+  // 3. Beyaz Liste (Yetkili Satıcı / Resmi Hesap / Resmi Site) Kontrolü
   const sellerFold = foldTR(cand.seller_name);
-  const urlFold = foldTR(cand.url);
+  const sellerCompact = sellerFold.replace(/[^a-z0-9]/g, "");
+  const urlNorm = normalizeWhitelistToken(cand.url).folded;
+  const socialChannel = foldTR(extractSocialOrStoreChannel(cand.url));
+  const hostOnly = foldTR(getRootHost(cand.url));
+  const isSharedHost = BARE_SHARED_PLATFORMS.has(hostOnly);
+  const titleFold = foldTR(cand.title);
+  const snippetFold = foldTR(cand.snippet);
+
   for (const white of whitelistedSellers) {
-    const wFold = foldTR(white).replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "");
-    if (wFold && wFold.length >= 2 && (sellerFold.includes(wFold) || urlFold.includes(wFold))) {
+    const { folded: wFold, compact: wCompact, hasPath, isBarePlatform } = normalizeWhitelistToken(white);
+    if (!wFold || wFold.length < 2) continue;
+    // Tek başına "facebook.com", "linkedin.com", "trendyol.com" vb. yazılmışsa tüm platformu körü körüne eleme!
+    if (isBarePlatform) continue;
+    if (wFold === brandFolded && !wFold.includes(".")) continue;
+
+    if (hasPath) {
+      if (
+        (urlNorm && (urlNorm === wFold || urlNorm.startsWith(wFold + "/") || urlNorm.includes(wFold))) ||
+        (socialChannel && (socialChannel === wFold || socialChannel.startsWith(wFold + "/")))
+      ) {
+        return { skip: true, reason: `Yetkili resmi hesap beyaz listesinde: ${white}` };
+      }
+      continue;
+    }
+
+    if (
+      (sellerFold && !BARE_SHARED_PLATFORMS.has(sellerFold) && sellerFold.includes(wFold)) ||
+      (!isSharedHost && urlNorm.includes(wFold)) ||
+      (socialChannel && socialChannel.includes(wFold)) ||
+      (wCompact.length >= 3 && sellerCompact && !BARE_SHARED_PLATFORMS.has(sellerFold) && sellerCompact.includes(wCompact))
+    ) {
       return { skip: true, reason: `Yetkili / resmi site beyaz listesinde: ${white}` };
+    }
+
+    if (isSharedHost && wFold.length >= 4 && urlNorm.includes("/")) {
+      const pathPart = urlNorm.slice(urlNorm.indexOf("/") + 1);
+      if (pathPart && (pathPart.includes(wFold) || (wCompact.length >= 4 && pathPart.replace(/[^a-z0-9]/g, "").includes(wCompact)))) {
+        return { skip: true, reason: `Yetkili resmi hesap uzantısı eşleşmesi: ${white}` };
+      }
+    }
+
+    if (wFold.length >= 4 && !wFold.includes(".")) {
+      const escaped = wFold.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const wb = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i");
+      if (wb.test(titleFold) || wb.test(snippetFold)) {
+        return { skip: true, reason: `Yetkili satıcı kanalı eşleşmesi: ${white}` };
+      }
     }
   }
 
@@ -1061,11 +1183,15 @@ function evaluateCandidateRisk(
   const isIndependentSite = platInfo.key === "independent_web";
   const brandSlug = brandFolded.split(/\s+/)[0]?.replace(/[^a-z0-9]/g, "") || "";
 
-  // Sahibinden alt alan adı mağazası ise (örn: mesainsaatemlakmamak.sahibinden.com) mağaza adını çıkar
+  // Sahibinden alt mağazası, Facebook/LinkedIn/Instagram hesap uzantısı veya bağımsız site domainini satıcı/kaynak olarak çıkar
   let effectiveSeller = cand.seller_name || "";
-  if (!effectiveSeller && hostName.endsWith(".sahibinden.com") && hostName !== "sahibinden.com") {
+  const extractedChannel = extractSocialOrStoreChannel(cand.url);
+  if (!effectiveSeller && extractedChannel) {
+    // Örn: "facebook.com/mesaholding" veya "linkedin.com/company/mesa-mesken" (çıplak "facebook.com" ASLA yazılmaz!)
+    effectiveSeller = extractedChannel;
+  } else if (!effectiveSeller && hostName.endsWith(".sahibinden.com") && hostName !== "sahibinden.com") {
     effectiveSeller = hostName.replace(".sahibinden.com", "");
-  } else if (!effectiveSeller && isIndependentSite) {
+  } else if (!effectiveSeller && isIndependentSite && !BARE_SHARED_PLATFORMS.has(hostName)) {
     effectiveSeller = hostName;
   }
 
@@ -1317,11 +1443,35 @@ serve(async (req: Request) => {
       }
       if (preSeenUrls.has(clean)) continue;
 
-      // Beyaz listedeki resmi domaini (örn. mesaholding.com.tr, rastgrup.com.tr) daha en başta ele ki kotayı harcamasın!
+      // Beyaz listedeki resmi domaini veya satıcı kanalını daha en başta ele ki canlı doğrulama kotasını harcamasın!
       const urlFold = foldTR(clean);
+      const urlCompact = urlFold.replace(/[^a-z0-9]/g, "");
+      const candSellerFold = foldTR(c.seller_name);
+      const candSellerCompact = candSellerFold.replace(/[^a-z0-9]/g, "");
+      const brandFoldCheck = foldTR(brandName);
+
+      const cleanUrlToken = normalizeWhitelistToken(clean).folded;
+      const cleanHostOnly = foldTR(getRootHost(clean));
+      const isSharedCleanHost = BARE_SHARED_PLATFORMS.has(cleanHostOnly);
+
       const isWhitelistedEarly = whitelistedSellers.some((w) => {
-        const wFold = foldTR(w).replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "");
-        return wFold.length >= 3 && urlFold.includes(wFold);
+        const { folded: wFold, compact: wCompact, hasPath, isBarePlatform } = normalizeWhitelistToken(w);
+        if (!wFold || wFold.length < 3 || isBarePlatform) return false;
+        if (wFold === brandFoldCheck && !wFold.includes(".")) return false;
+
+        if (hasPath) {
+          return cleanUrlToken === wFold || cleanUrlToken.startsWith(wFold + "/") || cleanUrlToken.includes(wFold);
+        }
+        if (isSharedCleanHost) {
+          const pathOnly = cleanUrlToken.includes("/") ? cleanUrlToken.slice(cleanUrlToken.indexOf("/") + 1) : "";
+          return Boolean(pathOnly && (pathOnly.includes(wFold) || (wCompact.length >= 4 && pathOnly.replace(/[^a-z0-9]/g, "").includes(wCompact))));
+        }
+        return (
+          urlFold.includes(wFold) ||
+          (candSellerFold && !BARE_SHARED_PLATFORMS.has(candSellerFold) && candSellerFold.includes(wFold)) ||
+          (wCompact.length >= 4 && urlCompact.includes(wCompact)) ||
+          (wCompact.length >= 3 && candSellerCompact && candSellerCompact.includes(wCompact))
+        );
       });
       if (isWhitelistedEarly) {
         filteredOutCount++;

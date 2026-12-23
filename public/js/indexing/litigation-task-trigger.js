@@ -1,10 +1,11 @@
 // public/js/indexing/litigation-task-trigger.js
-// IPGate Dava Yönetimi - AŞAMA 8C-2
+// IPGate Dava Yönetimi - AŞAMA 8C-2 + Yabancı Müvekkil 87 Bildirim İşi Entegrasyonu
 // Baz: AŞAMA 5S + 6B + 7.
 // Ek:
 // - suit_decision_task_rules resolver
 // - 76 -> 93 ve 77(İstinaf) -> 96 karar-sonrası işler
 // - rule bazlı due_period/due_period_unit
+// - Yabancı müvekkilli davalarda (nationality_type = 'foreign') 87 - Karar / Tebligat Bildirim İşi üretimi
 //
 // Konsolide dava indeksleme modülünün automation hook'larını sağlar.
 // Marka / Patent / Tasarım indeksleme akışına dokunmaz.
@@ -15,10 +16,10 @@
 // 3) Süreyi transaction_types.due_period + due_period_unit üzerinden hesaplamak.
 // 4) Aynı source transaction için duplicate task oluşmasını önlemek.
 // 5) Tetiklenen task'a karşılık work transaction oluşturmak.
-// 6) Dava statüsünü OTOMATİK değiştirmemek; statü yalnız indeksleme ekranındaki kullanıcı seçimiyle güncellenir.
+// 6) Yabancı müvekkilli davalarda mail-ready öncesinde 87 numaralı bildirim işini oluşturmak.
+// 7) Dava statüsünü OTOMATİK değiştirmemek; statü yalnız indeksleme ekranındaki kullanıcı seçimiyle güncellenir.
 //
-// Mail hala kapalıdır:
-// incoming_documents.status: litigation_indexed -> task/status automation -> litigation_mail_ready.
+// incoming_documents.status: litigation_indexed -> task/status/87 automation -> litigation_mail_ready.
 
 import './litigation-indexing-write.js';
 
@@ -42,8 +43,6 @@ import {
 } from '../../utils.js';
 
 const proto = DocumentReviewManager.prototype;
-
-
 
 function normRole(value) {
     return String(value || '')
@@ -275,7 +274,7 @@ function stageKeyFromParentType(typeId) {
     if (id === '60') return 'cassation';
     if (id === '59') return 'appeal';
 
-    if (['49','54','55','56','57','58'].includes(id)) {
+    if (['49', '54', '55', '56', '57', '58'].includes(id)) {
         return 'first_instance';
     }
 
@@ -1280,6 +1279,189 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
             };
         };
 
+    // Yabancı müvekkilli davalarda 87 - Karar / Tebligat Bildirim İşi oluşturucu
+    proto._ensureForeignLitigationNotificationTask =
+        async function({
+            incomingDocument,
+            context,
+            client,
+            officialDueDate = null
+        }) {
+            const docSource = String(
+                incomingDocument?.document_source ||
+                this.pdfData?.document_source ||
+                ''
+            ).toLowerCase().trim();
+
+            // Yalnızca tebligat / manuel yükleme akışında çalışır (Marka ETEBS_NOTIFICATION_SOURCES ile aynı kural)
+            if (!['etebs', 'manual'].includes(docSource)) {
+                return { created: false, taskId: null, reason: 'non_notification_source' };
+            }
+
+            if (!client?.clientId) {
+                return { created: false, taskId: null, reason: 'missing_client_id' };
+            }
+
+            const { data: person, error: personErr } = await supabase
+                .from('persons')
+                .select('id, name, nationality_type, portfolio_manager_user_id')
+                .eq('id', String(client.clientId))
+                .maybeSingle();
+
+            if (personErr) {
+                throw new Error('Müvekkil bilgisi okunamadı: ' + personErr.message);
+            }
+
+            if (!person || String(person.nationality_type || '').toLowerCase() !== 'foreign') {
+                return { created: false, taskId: null, reason: 'not_foreign_client' };
+            }
+
+            const managerUid = person.portfolio_manager_user_id
+                ? String(person.portfolio_manager_user_id)
+                : null;
+
+            if (!managerUid) {
+                throw new Error(`${person.name || 'Yabancı müvekkil'} için portföy sorumlusu (portfolio_manager_user_id) tanımlı değil; 87 numaralı bildirim işi oluşturulamadı.`);
+            }
+
+            const { data: managerUser, error: userErr } = await supabase
+                .from('users')
+                .select('id, email, disabled')
+                .eq('id', managerUid)
+                .maybeSingle();
+
+            if (userErr) {
+                throw new Error('Portföy sorumlusu kontrol edilemedi: ' + userErr.message);
+            }
+
+            if (!managerUser || managerUser.disabled) {
+                throw new Error(`${person.name || 'Yabancı müvekkil'} için tanımlı portföy sorumlusu aktif değil; 87 numaralı bildirim işi oluşturulamadı.`);
+            }
+
+            const sourceDocId = String(incomingDocument.id || this.pdfId || '');
+            const sourceTxId = String(context.sourceTx.id);
+            const suit = context.suit;
+
+            // Duplicate koruması (aynı evrak + aynı müvekkil için ikinci 87 açılmaz)
+            const { data: existing87, error: existErr } = await supabase
+                .from('tasks')
+                .select('id')
+                .eq('task_type_id', '87')
+                .eq('details->>source_document_id', sourceDocId)
+                .eq('details->>client_id', String(person.id))
+                .maybeSingle();
+
+            if (existErr) {
+                throw new Error('Mevcut 87 işi kontrol edilemedi: ' + existErr.message);
+            }
+
+            // 5 takvim günü son tarih (varsa ana işin resmi son tarihini aşamaz)
+            const nowDate = new Date();
+            const fiveDay = new Date(nowDate);
+            fiveDay.setDate(fiveDay.getDate() + 5);
+            const finalDeadline = (officialDueDate instanceof Date && !Number.isNaN(officialDueDate.getTime()) && officialDueDate < fiveDay)
+                ? new Date(officialDueDate)
+                : fiveDay;
+            const deadlineIso = finalDeadline.toISOString();
+
+            // PDF bağlantısını çöz (incoming_documents.file_url -> transaction_documents fallback)
+            let pdfUrl = incomingDocument.file_url || this.pdfData?.fileUrl || this.pdfData?.file_url || null;
+            let pdfName = incomingDocument.file_name || this.pdfData?.fileName || this.pdfData?.file_name || 'Dava_Tebligati.pdf';
+
+            if (!pdfUrl) {
+                const { data: txDoc } = await supabase
+                    .from('transaction_documents')
+                    .select('document_name, document_url')
+                    .eq('transaction_id', sourceTxId)
+                    .order('uploaded_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (txDoc?.document_url) {
+                    pdfUrl = txDoc.document_url;
+                    pdfName = txDoc.document_name || pdfName;
+                }
+            }
+
+            if (!pdfUrl) {
+                throw new Error('Dava tebligatının PDF bağlantısı bulunamadığı için 87 numaralı bildirim işi oluşturulamadı.');
+            }
+
+            let task87Id = existing87?.id ? String(existing87.id) : null;
+
+            if (!task87Id) {
+                const suitLabel = suit.file_no || suit.title || String(suit.id);
+                const incomingLabel = txTypeName(this, context.sourceTx.transaction_type_id);
+
+                const createRes = await taskService.createTask({
+                    title: `Karar / Tebligat Bildirim İşi - ${suitLabel} (${incomingLabel}) | ${person.name}`,
+                    description: 'Dava tebligatını / kararını Gmail üzerindeki mevcut e-posta zincirinden yabancı müvekkile bildirdikten sonra işi tamamlayınız.',
+                    task_type_id: '87',
+                    status: 'open',
+                    priority: 'high',
+                    task_owner_id: String(person.id),
+                    assigned_to: managerUid,
+                    ip_record_id: String(suit.id),
+                    transaction_id: sourceTxId,
+                    official_due_date: deadlineIso,
+                    operational_due_date: deadlineIso,
+                    details: {
+                        source: docSource || 'manual',
+                        litigation_notification: true,
+                        suit_id: String(suit.id),
+                        suit_file_no: suit.file_no || null,
+                        court_name: suit.court_name || null,
+                        source_document_id: sourceDocId,
+                        client_id: String(person.id),
+                        assigned_to_email: managerUser.email || null,
+                        delivery_channel: 'gmail',
+                        document_number: incomingDocument.document_number || null,
+                        document_type_id: String(context.sourceTx.transaction_type_id),
+                        teblig_tarihi: incomingDocument.teblig_tarihi || context.sourceTx.transaction_date || null,
+                        foreign_client_notification: true
+                    }
+                });
+
+                if (!createRes?.success) {
+                    throw new Error(createRes?.error?.message || createRes?.error || '87 numaralı dava bildirim işi oluşturulamadı.');
+                }
+                task87Id = String(createRes.data?.id || createRes.id);
+            }
+
+            // PDF belgesini task_documents tablosuna bağla
+            const docPayload = {
+                document_name: pdfName,
+                document_url: pdfUrl
+            };
+            const { data: updatedDocs, error: updDocErr } = await supabase
+                .from('task_documents')
+                .update(docPayload)
+                .eq('task_id', task87Id)
+                .eq('document_type', 'etebs_notification')
+                .select('task_id');
+
+            if (updDocErr) {
+                throw new Error('87 işi PDF güncelleme hatası: ' + updDocErr.message);
+            }
+
+            if (!updatedDocs || updatedDocs.length === 0) {
+                const { error: insDocErr } = await supabase
+                    .from('task_documents')
+                    .insert({
+                        ...docPayload,
+                        task_id: task87Id,
+                        document_type: 'etebs_notification'
+                    });
+                if (insDocErr && insDocErr.code !== '23505') {
+                    throw new Error('87 işine PDF eklenemedi: ' + insDocErr.message);
+                }
+            }
+
+            return {
+                created: !existing87?.id,
+                taskId: task87Id
+            };
+        };
+
     proto._markLitigationMailReady =
         async function() {
             if (!this.pdfId) {
@@ -1387,7 +1569,11 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     ip_record_id,
                     created_transaction_id,
                     transaction_type_id,
-                    teblig_tarihi
+                    teblig_tarihi,
+                    file_name,
+                    file_url,
+                    document_source,
+                    document_number
                 `)
                 .eq(
                     'id',
@@ -1487,12 +1673,28 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                 );
 
             if (!rule) {
-                // Bilerek otomatik task üretmeyen evrak.
-                // 70+davacı veya 73-78 gibi senaryolarda mail yine hazırlanabilir.
+                // Usul görevi üretmeyen dava evraklarında da (örn. 70+davacı, duruşma zaptı, ara karar vb.)
+                // müvekkil yabancı ise 87 - Karar / Tebligat Bildirim İşi oluşturulmalıdır!
+                const notif87 = await this._ensureForeignLitigationNotificationTask({
+                    incomingDocument,
+                    context,
+                    client,
+                    officialDueDate: null
+                });
+
+                if (notif87?.created) {
+                    showNotification(
+                        'Yabancı müvekkil için 87 numaralı Karar / Tebligat Bildirim İşi otomatik oluşturuldu.',
+                        'info',
+                        6000
+                    );
+                }
+
                 return {
                     readyForMail: true,
                     taskCreated: false,
                     taskId: null,
+                    notificationTaskId: notif87?.taskId || null,
                     reason: 'no_task_rule'
                 };
             }
@@ -1505,6 +1707,30 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                         client,
                         rule
                     });
+
+            // Usul görevi (61/62/63/65/93/94/96/97) oluşturulduktan hemen sonra,
+            // mail-ready tetiklenmeden ÖNCE yabancı müvekkil için 87 bildirim işini oluştur!
+            let existingOfficialDue = result.officialDue || null;
+            if (!existingOfficialDue && result.taskId) {
+                try {
+                    const { data: exTask } = await supabase
+                        .from('tasks')
+                        .select('official_due_date')
+                        .eq('id', String(result.taskId))
+                        .maybeSingle();
+                    if (exTask?.official_due_date) {
+                        const parsed = new Date(exTask.official_due_date);
+                        if (!Number.isNaN(parsed.getTime())) existingOfficialDue = parsed;
+                    }
+                } catch (_) {}
+            }
+
+            const notif87 = await this._ensureForeignLitigationNotificationTask({
+                incomingDocument,
+                context,
+                client,
+                officialDueDate: existingOfficialDue
+            });
 
             const taskLabel =
                 txTypeName(
@@ -1538,6 +1764,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     readyForMail: true,
                     taskCreated: false,
                     taskId: result.taskId,
+                    notificationTaskId: notif87?.taskId || null,
                     duplicatePrevented: true
                 };
             }
@@ -1553,12 +1780,17 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     readyForMail: true,
                     taskCreated: true,
                     taskId: result.taskId,
+                    notificationTaskId: notif87?.taskId || null,
                     ownerMissing: true
                 };
             }
 
+            const notifSuffix = notif87?.created
+                ? ' (Yabancı müvekkil için 87 Bildirim İşi de açıldı.)'
+                : '';
+
             showNotification(
-                `${taskLabel} görevi otomatik oluşturuldu. Resmî son tarih: ${formatToTRDate(result.officialDue)}.`,
+                `${taskLabel} görevi otomatik oluşturuldu. Resmî son tarih: ${formatToTRDate(result.officialDue)}.${notifSuffix}`,
                 'success',
                 7000
             );
@@ -1567,6 +1799,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                 readyForMail: true,
                 taskCreated: true,
                 taskId: result.taskId,
+                notificationTaskId: notif87?.taskId || null,
                 duplicatePrevented: false
             };
         };

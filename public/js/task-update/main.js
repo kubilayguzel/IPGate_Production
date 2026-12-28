@@ -292,7 +292,34 @@ class TaskUpdateController {
         this.selectedPersonId = ownerId || null;
 
         const typeStr = String(this.taskData.taskType || this.taskData.task_type_id);
-        this.uiManager.setPetitionReviewEnabled(PETITION_REVIEW_SOURCE_TYPES.has(typeStr) && this.getPetitionReviewStatus() !== 'in_review');
+
+        // 83 (Dilekçe Kontrol) ekranında eski dilekçe sürümlerini ve mükerrer kopyaları gizle;
+        // kontrol görevlisi yalnızca TEK aktif (en güncel) dilekçeyi görsün:
+        if (typeStr === PETITION_REVIEW_TASK_TYPE) {
+            const revDetails = this.getTaskDetails();
+            const activePetitions = Array.isArray(revDetails.petition_documents) ? revDetails.petition_documents : [];
+            const activeUrls = new Set(activePetitions.map(d => String(d?.url || '')).filter(Boolean));
+            const seenUrls = new Set();
+
+            this.currentDocuments = (this.currentDocuments || []).filter(doc => {
+                const url = String(doc?.url || doc?.downloadURL || '');
+                if (doc?.type === 'petition_previous') return false;
+
+                // Eğer aktif dilekçe URL'si belliyse diğer eski dilekçeleri gösterme
+                const looksLikeWordOrPetition = doc?.type === 'petition' || /\.(docx?|rtf)$/i.test(String(doc?.name || ''));
+                if (activeUrls.size > 0 && looksLikeWordOrPetition && url && !activeUrls.has(url)) {
+                    return false;
+                }
+
+                // Aynı URL hem kendi kaydından hem Ana Görev mirasından geldiyse tek satır göster
+                if (url) {
+                    if (seenUrls.has(url)) return false;
+                    seenUrls.add(url);
+                }
+                return true;
+            });
+        }
+        this.uiManager.setPetitionReviewEnabled(PETITION_REVIEW_SOURCE_TYPES.has(typeStr) && this.taskData?.status !== 'completed');
 
         // Standart UI Doldurma İşlemleri
         this.uiManager.fillForm(this.taskData, this.masterData.users, this.masterData.transactionTypes);
@@ -1028,9 +1055,13 @@ class TaskUpdateController {
         if (status && stateMap[status]) {
             const [klass, label, icon] = stateMap[status];
             const noteLabel = status === 'approved' ? 'Kontrol Notu' : 'Düzeltme Notu';
+            const inReviewReplaceHint = status === 'in_review'
+                ? '<div class="small mt-1 text-dark"><i class="fas fa-sync-alt mr-1"></i>Hatalı dilekçe yüklediyseniz yeni Word dosyasını aşağıya yükleyip satırındaki <strong>Dilekçe</strong> kutusunu işaretleyerek açık kontrol işindeki dilekçeyi değiştirebilirsiniz.</div>'
+                : '';
             panel.className = `alert ${klass} mb-3`;
             panel.style.display = 'block';
             panel.innerHTML = `<i class="fas ${icon} mr-2"></i><strong>${label}</strong>` +
+                inReviewReplaceHint +
                 (reviewer || reviewedAt ? `<div class="small mt-1">${reviewer ? `Kontrol eden: ${this.escapeHtml(reviewer)}` : ''}${reviewer && reviewedAt ? ' · ' : ''}${reviewedAt}</div>` : '') +
                 (note ? `<div class="mt-2" style="white-space: pre-wrap;"><strong>${noteLabel}:</strong> ${this.escapeHtml(note)}</div>` : '') +
                 (revisedDoc?.url
@@ -1226,30 +1257,33 @@ class TaskUpdateController {
 
     async togglePetitionDocument(documentId, shouldBePetition = null, checkboxEl = null) {
         if (!this.isPetitionReviewSourceTask()) return;
-        if (this.getPetitionReviewStatus() === 'in_review') {
-            if (checkboxEl) checkboxEl.checked = !checkboxEl.checked;
-            return showNotification('Dilekçe şu anda kontrolde. Kontrol sonucu gelmeden dilekçe işareti değiştirilemez.', 'warning');
-        }
 
+        const isInReview = this.getPetitionReviewStatus() === 'in_review';
         const doc = this.currentDocuments.find(d => String(d.id) === String(documentId));
         if (!doc || !doc.url || this.isInheritedDocument(doc)) {
             if (checkboxEl) checkboxEl.checked = !checkboxEl.checked;
             return;
         }
 
-        // 83 / Dilekçe Kontrol taslak Word dilekçeleri üzerinden yürür.
-        // Mahkemeye sunulmuş PDF, kontrol kuyruğuna yanlışlıkla alınmasın.
-        const sourceType = String(this.taskData?.taskType || this.taskData?.task_type_id || '');
-        const litigationPetitionTypes = new Set(['49','61','62','63','64','65','91','93','94','96','97']);
-        if (litigationPetitionTypes.has(sourceType) && shouldBePetition && /\.pdf$/i.test(doc.name || '')) {
-            if (checkboxEl) checkboxEl.checked = false;
-            return showNotification('Dilekçe kontrolü için Word taslağını seçin. Mahkemeye sunulan PDF işin tamamlanması içindir.', 'warning');
-        }
-
         const newType = shouldBePetition === null
             ? (doc.type === 'petition' ? 'task_document' : 'petition')
             : (shouldBePetition ? 'petition' : 'task_document');
         if (newType === doc.type) return;
+
+        // Kontrol devam ederken aktif dilekçe tamamen boş bırakılamaz; ancak YENİ bir belge dilekçe seçilerek değiştirilebilir!
+        if (isInReview && newType !== 'petition') {
+            if (checkboxEl) checkboxEl.checked = true;
+            return showNotification('Dilekçe şu anda kontrolde olduğu için dilekçesiz bırakılamaz. Değiştirmek için yeni Word dosyasını yükleyip onun yanındaki "Dilekçe" kutusunu işaretleyin.', 'warning');
+        }
+
+        // 83 / Dilekçe Kontrol taslak Word dilekçeleri üzerinden yürür.
+        const sourceType = String(this.taskData?.taskType || this.taskData?.task_type_id || '');
+        const litigationPetitionTypes = new Set(['49','61','62','63','64','65','91','93','94','96','97']);
+        if (litigationPetitionTypes.has(sourceType) && newType === 'petition' && /\.pdf$/i.test(doc.name || '')) {
+            if (checkboxEl) checkboxEl.checked = false;
+            return showNotification('Dilekçe kontrolü için Word taslağını seçin. Mahkemeye sunulan PDF işin tamamlanması içindir.', 'warning');
+        }
+
         if (checkboxEl) checkboxEl.disabled = true;
 
         try {
@@ -1271,7 +1305,10 @@ class TaskUpdateController {
                 );
 
                 if (obsoleteDocs.length > 0) {
-                    const ok = confirm('Bu belge aktif dilekçe yapılacak. Mevcut/eski dilekçe sürümleri sistemden kaldırılacak. Devam edilsin mi?');
+                    const confirmMsg = isInReview
+                        ? 'Dilekçe şu anda kontrolde! Seçtiğiniz bu yeni dosya açık olan Dilekçe Kontrol (83) işindeki mevcut dilekçeyle değiştirilecek ve eski hatalı dosya kaldırılacak. Onaylıyor musunuz?'
+                        : 'Bu belge aktif dilekçe yapılacak. Mevcut/eski dilekçe sürümleri sistemden kaldırılacak. Devam edilsin mi?';
+                    const ok = confirm(confirmMsg);
                     if (!ok) {
                         if (checkboxEl) checkboxEl.checked = false;
                         return;
@@ -1318,7 +1355,9 @@ class TaskUpdateController {
             await this.refreshTaskData();
             showNotification(
                 newType === 'petition'
-                    ? (obsoleteDocs.length ? 'Yeni aktif dilekçe kaydedildi; eski dilekçe sürümleri kaldırıldı.' : 'Belge aktif dilekçe olarak kaydedildi. İşlerim ekranından kontrole gönderilebilir.')
+                    ? (isInReview
+                        ? 'Yeni dilekçe kaydedildi ve açık olan Dilekçe Kontrol (83) işindeki dosya güncellendi!'
+                        : (obsoleteDocs.length ? 'Yeni aktif dilekçe kaydedildi; eski dilekçe sürümleri kaldırıldı.' : 'Belge aktif dilekçe olarak kaydedildi. İşlerim ekranından kontrole gönderilebilir.'))
                     : 'Belgenin dilekçe işareti kaldırıldı.',
                 'success'
             );
@@ -1493,7 +1532,7 @@ class TaskUpdateController {
         }
 
         if (doc.type === 'petition' && this.getPetitionReviewStatus() === 'in_review') {
-            return showNotification('Dilekçe şu anda kontrolde. Kontrol sonucu gelmeden bu dilekçe silinemez.', 'warning');
+            return showNotification('Dilekçe şu anda kontrolde olduğu için doğrudan silinemez. Değiştirmek için önce yeni dilekçeyi yükleyip satırındaki "Dilekçe" kutusunu işaretleyin; bu eski dosya otomatik kaldırılacaktır.', 'warning');
         }
 
         const wasPetition = doc.type === 'petition';

@@ -655,19 +655,102 @@ window.addEventListener('load', captureUrlParams);
 let isOptsClientSearchRunning = false;
 let lastProcessedOptsClientKey = null;
 
-function mapOptsSearchItemToIPGate(item) {
-  const appNo = normalizeAppNo(item.applicationNo || '');
-  const appDate = item.applicationDate || '';
-  const protDate = item.protectionDate || appDate || '';
-  const regNoRaw = (item.registrationNo || '').trim();
-  const gazzeteDate = item.gazzeteDate || '';
-  const bulletinNo = item.bulletinNumber || '';
-  const bulletinDate = item.bulletinDate || '';
-  const rawState = (item.state || '').trim();
+function parseOptsNiceLines(niceDescription) {
+  if (typeof niceDescription !== 'string') return [];
+  return niceDescription
+    .split(/\r?\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
 
+function buildGoodsFromOptsNiceInfo(niceInfo, fallbackNiceClasses) {
+  if (Array.isArray(niceInfo) && niceInfo.length > 0) {
+    const grouped = new Map();
+    niceInfo.forEach((entry) => {
+      const classNo = parseInt(String(entry?.niceCode || '').trim(), 10);
+      if (Number.isNaN(classNo) || classNo <= 0 || classNo > 45) return;
+      if (!grouped.has(classNo)) grouped.set(classNo, []);
+      const lines = parseOptsNiceLines(entry?.niceDescription || '');
+      grouped.get(classNo).push(...lines);
+    });
+    if (grouped.size > 0) {
+      return Array.from(grouped.entries())
+        .map(([classNo, items]) => ({ classNo, items: Array.from(new Set(items)) }))
+        .sort((a, b) => a.classNo - b.classNo);
+    }
+  }
+
+  if (fallbackNiceClasses) {
+    const nums = Array.from(new Set(
+      String(fallbackNiceClasses)
+        .split(/[,;\s\/]+/)
+        .map((n) => parseInt(n.trim(), 10))
+        .filter((n) => !Number.isNaN(n) && n > 0 && n <= 45)
+    ));
+    return nums.map((classNo) => ({ classNo, items: [] }));
+  }
+
+  return [];
+}
+
+async function fetchOptsMarkDetail(searchItem) {
+  const rawAppNo = String(searchItem?.applicationNo || '').trim();
+  if (!rawAppNo) return null;
+
+  const payload = {
+    applicationNo: rawAppNo,
+    documentNo: String(searchItem?.documentNo || '').trim(),
+    internationalRegistrationNo: String(searchItem?.internationalRegistrationNo || '').trim(),
+    registrationNo: ''
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/mark', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Accept': 'application/json, text/plain, */*',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!resp.ok) {
+        if (attempt === 0) { await sleep(300); continue; }
+        warn(`OPTS detay alınamadı (${rawAppNo}): HTTP ${resp.status}`);
+        return null;
+      }
+
+      const json = await resp.json();
+      return (json?.success && json?.data) ? json.data : null;
+    } catch (e) {
+      if (attempt === 0) { await sleep(300); continue; }
+      warn(`OPTS detay hatası (${rawAppNo}):`, e?.message || e);
+      return null;
+    }
+  }
+  return null;
+}
+
+function mapOptsSearchItemToIPGate(item, detailData = null) {
+  const markInfo = detailData?.markInformation || {};
+  const niceInfo = Array.isArray(detailData?.niceInformation) ? detailData.niceInformation : [];
+  const dossierInfo = Array.isArray(detailData?.dossierInformation) ? detailData.dossierInformation : [];
+
+  const appNo = normalizeAppNo(markInfo.applicationNo || item.applicationNo || '');
+  const appDate = markInfo.applicationDate || item.applicationDate || '';
+  const protDate = markInfo.protectionDate || item.protectionDate || appDate || '';
+  const regNoRaw = String(markInfo.registrationNo || item.registrationNo || '').trim();
+  const regDateRaw = markInfo.registrationDate || markInfo.gazzeteDate || item.gazzeteDate || '';
+  const gazzeteDate = markInfo.gazzeteDate || item.gazzeteDate || '';
+  const bulletinNo = markInfo.bulletinNumber || markInfo.bulletinNo || item.bulletinNumber || '';
+  const bulletinDate = markInfo.bulletinDate || item.bulletinDate || '';
+  const rawState = String(markInfo.state || item.state || '').trim();
   const displayStatus = rawState || (regNoRaw ? 'TESCİLLİ' : 'BAŞVURU');
 
-  const rawBase64 = (item.image && item.image.images) ? item.image.images : (item.figure || null);
+  const rawBase64 = markInfo.figure
+    || ((item.image && item.image.images) ? item.image.images : (item.figure || null));
   let brandImageDataUrl = null;
   if (rawBase64 && typeof rawBase64 === 'string') {
     brandImageDataUrl = rawBase64.startsWith('data:image')
@@ -675,53 +758,92 @@ function mapOptsSearchItemToIPGate(item) {
       : `data:image/jpeg;base64,${rawBase64}`;
   }
 
+  const rawNiceStr = markInfo.niceClasses || item.niceClasses || '';
   let cleanedNice = '';
-  let goodsAndServicesByClass = [];
-  if (item.niceClasses) {
+  if (rawNiceStr) {
     const nums = Array.from(new Set(
-      String(item.niceClasses)
+      String(rawNiceStr)
         .split(/[,;\s\/]+/)
         .map((n) => parseInt(n.trim(), 10))
         .filter((n) => !Number.isNaN(n) && n > 0 && n <= 45)
     ));
     cleanedNice = nums.map((n) => String(n).padStart(2, '0')).join(', ');
-    goodsAndServicesByClass = nums.map((classNo) => ({ classNo, items: [] }));
   }
 
-  const txList = [];
-  if (appDate) {
-    txList.push({ date: appDate, description: 'Marka Başvurusu' });
+  const goodsAndServicesByClass = buildGoodsFromOptsNiceInfo(niceInfo, rawNiceStr);
+
+  const holderNames = Array.isArray(markInfo.holderInformation) && markInfo.holderInformation.length > 0
+    ? markInfo.holderInformation.map((h) => h?.holderName).filter(Boolean).join(', ')
+    : '';
+  const ownerName = holderNames || markInfo.holdName || item.holdName || '';
+
+  const agentParts = [markInfo.agentName || item.agentName, markInfo.agentInfo || item.agentInfo]
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+  const agentInfo = Array.from(new Set(agentParts)).join(' - ');
+
+  const txList = dossierInfo.flatMap((d) =>
+    (Array.isArray(d?.dossierTransaction) ? d.dossierTransaction : []).map((tx) => ({
+      date: tx.date || appDate,
+      description: [tx.transaction, tx.description].filter(Boolean).join(' - ') || d.dossierTransactionName || 'İşlem'
+    }))
+  );
+  if (appDate && !txList.some((t) => String(t.description || '').toLowerCase().includes('başvuru'))) {
+    txList.unshift({ date: appDate, description: 'Marka Başvurusu' });
   }
 
   return {
     applicationNumber: appNo,
-    brandName: item.markName || '',
-    ownerName: item.holdName || '',
-    agentInfo: item.agentName || item.agentInfo || '',
+    brandName: markInfo.markName || item.markName || '',
+    ownerName,
+    agentInfo,
     applicationDate: appDate,
     registrationNumber: regNoRaw || null,
-    registrationDate: gazzeteDate || null,
+    registrationDate: regDateRaw || null,
     status: displayStatus,
-    brandImageDataUrl: brandImageDataUrl,
-    niceClasses: cleanedNice || (item.niceClasses || ''),
+    brandImageDataUrl,
+    niceClasses: cleanedNice || rawNiceStr,
     details: {
       'Başvuru Numarası': appNo,
-      'Marka Adı': item.markName || '',
+      'Marka Adı': markInfo.markName || item.markName || '',
+      'Marka Türü': markInfo.markType || null,
       'Başvuru Tarihi': appDate,
       'Koruma Tarihi': protDate,
       'Tescil Numarası': regNoRaw || null,
-      'Tescil Tarihi': gazzeteDate || null,
+      'Tescil Tarihi': regDateRaw || null,
       'Bülten Numarası': bulletinNo || null,
       'Bülten Tarihi': bulletinDate || null,
-      'Gazete Numarası': item.gazzeteNumber || null,
+      'Gazete Numarası': markInfo.gazetteNo || markInfo.gazzeteNumber || item.gazzeteNumber || null,
       'Gazete Tarihi': gazzeteDate || null,
       'Durumu': displayStatus,
       'Karar': rawState,
+      'Vekil': agentInfo || null,
       'Nice Sınıfları': cleanedNice
     },
     goodsAndServicesByClass,
     transactions: txList
   };
+}
+
+async function enrichOptsItemsWithDetails(items, onItemDone = null) {
+  const CONCURRENCY = 4;
+  const results = new Array(items.length);
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      const rawItem = items[idx];
+      const detailData = await fetchOptsMarkDetail(rawItem);
+      results[idx] = mapOptsSearchItemToIPGate(rawItem, detailData);
+      if (typeof onItemDone === 'function') onItemDone(results[idx], idx);
+      await sleep(80);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(CONCURRENCY, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
 }
 
 async function fetchAllOptsClientRecords(clientNo) {
@@ -735,10 +857,7 @@ async function fetchAllOptsClientRecords(clientNo) {
   let firstResp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/search', {
     method: 'POST',
     credentials: 'include',
-    headers: {
-      'Accept': 'application/json, text/plain, */*',
-      'Content-Type': 'application/json'
-    },
+    headers: { 'Accept': 'application/json, text/plain, */*', 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientNo: String(clientNo).trim(), pageNo: 0, recordCount })
   });
 
@@ -747,10 +866,7 @@ async function fetchAllOptsClientRecords(clientNo) {
     firstResp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/search', {
       method: 'POST',
       credentials: 'include',
-      headers: {
-        'Accept': 'application/json, text/plain, */*',
-        'Content-Type': 'application/json'
-      },
+      headers: { 'Accept': 'application/json, text/plain, */*', 'Content-Type': 'application/json' },
       body: JSON.stringify({ clientNo: String(clientNo).trim(), pageNo: 0, recordCount })
     });
   }
@@ -775,9 +891,13 @@ async function fetchAllOptsClientRecords(clientNo) {
   }
 
   sendToOpener('SORGU_BASLADI', { total: totalElements });
+  showOptsBanner(`🔄 IPGate: ${totalElements} marka bulundu, eşya listeleri çekiliyor (0 / ${totalElements})...`, '#1e3c72');
 
-  const firstBatch = firstItems.map(mapOptsSearchItemToIPGate);
-  completedCount += firstBatch.length;
+  const firstBatch = await enrichOptsItemsWithDetails(firstItems, () => {
+    completedCount += 1;
+    showOptsBanner(`🔄 IPGate: Marka ve eşya listeleri çekiliyor (${completedCount} / ${totalElements})...`, '#1e3c72');
+  });
+
   const isOnlyPage = firstData.last === true || totalPages <= 1 || completedCount >= totalElements;
 
   sendToOpener('BATCH_VERI_GELDI_KISI', {
@@ -790,14 +910,11 @@ async function fetchAllOptsClientRecords(clientNo) {
   if (isOnlyPage) return;
 
   for (pageNo = 1; pageNo < totalPages; pageNo++) {
-    await sleep(250);
+    await sleep(200);
     const resp = await fetch('https://opts.turkpatent.gov.tr/api/trademark-search/search', {
       method: 'POST',
       credentials: 'include',
-      headers: {
-        'Accept': 'application/json, text/plain, */*',
-        'Content-Type': 'application/json'
-      },
+      headers: { 'Accept': 'application/json, text/plain, */*', 'Content-Type': 'application/json' },
       body: JSON.stringify({ clientNo: String(clientNo).trim(), pageNo, recordCount })
     });
 
@@ -808,8 +925,10 @@ async function fetchAllOptsClientRecords(clientNo) {
     const pageJson = await resp.json();
     const pageData = pageJson?.data || {};
     const pageItems = Array.isArray(pageData.content) ? pageData.content : [];
-    const mappedBatch = pageItems.map(mapOptsSearchItemToIPGate);
-    completedCount += mappedBatch.length;
+    const mappedBatch = await enrichOptsItemsWithDetails(pageItems, () => {
+      completedCount += 1;
+      showOptsBanner(`🔄 IPGate: Marka ve eşya listeleri çekiliyor (${completedCount} / ${totalElements})...`, '#1e3c72');
+    });
 
     const isLast = pageData.last === true || pageNo >= totalPages - 1 || completedCount >= totalElements;
     sendToOpener('BATCH_VERI_GELDI_KISI', {

@@ -530,7 +530,7 @@
             </div>
             
             <!-- 🔥 YENİ: İzin Modülü İçin İşe Başlama Tarihi -->
-            <div class="form-group mt-3">
+            <div class="form-group mt-3" id="hireDateGroup">
                 <label for="userHireDate" class="font-weight-bold text-secondary"><i class="fas fa-calendar-alt mr-1"></i>İşe Başlama Tarihi (İzin Modülü)</label>
                 <input type="date" class="form-input" id="userHireDate" name="userHireDate">
                 <small class="text-muted mt-1">Personelin yıllık izin hak edişlerinin otomatik hesaplanması için kullanılır.</small>
@@ -823,10 +823,16 @@ import { supabase, authService, personService } from './supabase-config.js';
 
             toggleClientPersonGroup(role) {
                 const clientGroup = document.getElementById('clientPersonGroup');
+                const hireDateGroup = document.getElementById('hireDateGroup');
+                const hireDateInput = document.getElementById('userHireDate');
+
                 if (role === 'client') {
                     clientGroup.style.display = 'block';
+                    if (hireDateGroup) hireDateGroup.style.display = 'none';
+                    if (hireDateInput) hireDateInput.value = '';
                 } else {
                     clientGroup.style.display = 'none';
+                    if (hireDateGroup) hireDateGroup.style.display = '';
                     this.clearSelectedPersons();
                 }
             }
@@ -921,8 +927,10 @@ import { supabase, authService, personService } from './supabase-config.js';
                             await supabase.from('user_person_links').insert(inserts);
                         }
 
-                        // 🔥 YENİ: İzin Modülü İçin İşe Giriş Tarihini Kaydet/Güncelle
-                        if (hireDateVal) {
+                        // 🔥 YENİ: İzin Modülü İçin İşe Giriş Tarihini Kaydet/Güncelle (Client hariç)
+                        if (userRole === 'client') {
+                            await supabase.from('user_leave_balances').delete().eq('user_id', userId);
+                        } else if (hireDateVal) {
                             const { error: leaveError } = await supabase.from('user_leave_balances').upsert({
                                 user_id: userId,
                                 hire_date: hireDateVal,

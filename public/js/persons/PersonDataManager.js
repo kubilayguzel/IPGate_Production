@@ -9,7 +9,7 @@ export class PersonDataManager {
         // Bagimsiz veriler paralel yuklenir; ulke veya kullanici listesi
         // hatasi kisi listesinin yuklenmesini engellemez.
         const [personsResult, countriesResult, usersResult] = await Promise.allSettled([
-            supabase.from('persons').select('*').order('name', { ascending: true }),
+            supabase.from('persons').select('*, person_documents(id)').order('name', { ascending: true }),
             commonService.getCountries(),
             supabase.from('users').select('id, display_name, email, disabled')
         ]);
@@ -70,7 +70,8 @@ export class PersonDataManager {
                 portfolioManagerName: manager?.display_name || null,
                 portfolioManagerEmail: manager?.email || null,
                 portfolioManagerDisabled: manager ? !!manager.disabled : false,
-                hasExplicitPortfolioManager: !!managerId
+                hasExplicitPortfolioManager: !!managerId,
+                documentCount: Array.isArray(p.person_documents) ? p.person_documents.length : 0
             };
         });
 

@@ -217,7 +217,7 @@ export class PersonModalManager {
                                 </div>
                             </div>
 
-                            <div class="card border-0 shadow-sm rounded-lg p-4">
+                            <div class="card border-0 shadow-sm rounded-lg p-4" id="personDocumentsCard">
                                 <h6 class="text-primary font-weight-bold mb-4 border-bottom pb-2"><i class="fas fa-file-pdf mr-2"></i>Evraklar (PDF)</h6>
                                 <div class="bg-light p-3 rounded-lg border mb-3">
                                     <div class="row align-items-end mb-3">
@@ -229,6 +229,10 @@ export class PersonModalManager {
                                                 <option value="İmza Sirküleri">İmza Sirküleri</option>
                                                 <option value="Diğer">Diğer</option>
                                             </select>
+                                        </div>
+                                        <div class="col-md-3 mb-2" id="docCustomDescGroup" style="display: none;">
+                                            <label class="small font-weight-bold text-primary">DOKÜMAN AÇIKLAMASI *</label>
+                                            <input type="text" id="docCustomDescription" class="form-control form-control-sm border-primary" placeholder="Örn: Gizlilik Sözleşmesi">
                                         </div>
                                         <div class="col-md-3 mb-2">
                                             <label class="small font-weight-bold text-muted">VEKALET VERİLEN TARAF</label>
@@ -422,6 +426,16 @@ export class PersonModalManager {
         if(el('updateRelatedBtn')) el('updateRelatedBtn').onclick = () => this.updateRelatedHandler();
         if(el('cancelRelatedBtn')) el('cancelRelatedBtn').onclick = () => this.resetRelatedForm();
         if(el('addDocBtn')) el('addDocBtn').onclick = () => this.addDocumentHandler();
+        if(el('docType')) el('docType').onchange = (e) => {
+            const isOther = e.target.value === 'Diğer';
+            const descGroup = el('docCustomDescGroup');
+            const descInput = el('docCustomDescription');
+            if (descGroup) descGroup.style.display = isOther ? '' : 'none';
+            if (descInput) {
+                if (!isOther) descInput.value = '';
+                else descInput.focus();
+            }
+        };
         if(el('savePersonBtn')) el('savePersonBtn').onclick = (e) => this.handleSave(e);
         if(el('add-person-petition-controller')) el('add-person-petition-controller').onclick = () => {
             this.petitionAssignmentsManuallyEdited = true;
@@ -619,22 +633,104 @@ export class PersonModalManager {
         }
     }
 
+    setDocsOnlyUiMode(isDocsOnly) {
+        this.isDocsOnlyMode = !!isDocsOnly;
+        const modalDialog = document.querySelector('#personModal .modal-dialog');
+        if (modalDialog) {
+            modalDialog.classList.remove('modal-lg');
+            modalDialog.classList.add('modal-xl');
+            // İsterseniz standart Düzenle ekranından da biraz daha geniş olsun derseniz alt satırı bırakabilirsiniz:
+            modalDialog.style.maxWidth = this.isDocsOnlyMode ? '1140px' : '';
+        }
+
+        const tabs = document.getElementById('personModalTabs');
+        if (tabs) tabs.style.display = this.isDocsOnlyMode ? 'none' : '';
+
+        const generalPane = document.getElementById('personGeneralTab');
+        if (generalPane) {
+            Array.from(generalPane.children).forEach(card => {
+                if (card.id === 'personDocumentsCard') {
+                    card.style.display = '';
+                } else {
+                    card.style.display = this.isDocsOnlyMode ? 'none' : '';
+                }
+            });
+        }
+    }
+
+    showBootstrapPersonModal() {
+        if (window.$) {
+            const $modal = window.$('#personModal');
+            $modal.appendTo('body');
+            $modal.modal({ backdrop: 'static', keyboard: false });
+            $modal.modal('show');
+            $modal.off('shown.bs.modal.stack').on('shown.bs.modal.stack', function () {
+                const zIndex = 1050 + (10 * window.$('.modal:visible').length);
+                window.$(this).css('z-index', zIndex);
+                setTimeout(() => { window.$('.modal-backdrop').not('.modal-stack').css('z-index', zIndex - 1).addClass('modal-stack'); }, 0);
+            });
+        }
+    }
+
+    async openDocumentsModal(personId, callback = null) {
+        if (!personId) return;
+        this.isEdit = true;
+        this.currentPersonId = personId;
+        this.tempCallback = callback;
+        this.originalPersonData = null;
+        this.resetForm();
+        this.setDocsOnlyUiMode(true);
+
+        const generalTabLink = document.querySelector('#personModalTabs a[href="#personGeneralTab"]');
+        if (generalTabLink && window.$ && typeof window.$(generalTabLink).tab === 'function') {
+            window.$(generalTabLink).tab('show');
+        }
+
+        // Ülke listesini yalnızca evrak ülke seçimi (#docCountry) için yükle
+        const countries = await this.dataManager.getCountries();
+        const docCountry = document.getElementById('docCountry');
+        if (docCountry) {
+            docCountry.innerHTML = ['<option value="">Ülke Seçiniz</option>']
+                .concat(countries.map(c => `<option value="${c.code}">${c.name}</option>`))
+                .join('');
+            const trOption = countries.find(c => /^(TR|TUR)$/i.test(c.code));
+            if (trOption) docCountry.value = trOption.code;
+        }
+
+        const res = await personService.getPersonById(personId);
+        if (!res.success) {
+            showNotification('Evrak bilgileri yüklenemedi: ' + res.error, 'error');
+            return;
+        }
+
+        const p = res.data;
+        this.originalPersonData = p;
+        document.getElementById('personModalTitle').textContent = `Evraklar (PDF) — ${p.name || ''}`;
+
+        this.documents = (p.documents || []).map(doc => ({
+            ...doc,
+            type: doc.documentType,
+            proxyParty: doc.authorizedParty || doc.proxyParty || ''
+        }));
+        this.renderDocuments();
+        this.showBootstrapPersonModal();
+    }
+
     async open(personId = null, callback = null) {
         this.isEdit = !!personId;
         this.currentPersonId = personId || crypto.randomUUID(); 
         this.tempCallback = callback; 
-        this.originalPersonData = null; // 🔥 GÜVENLİK 1: Önceki açılıştan kalan verileri temizle
+        this.originalPersonData = null;
         ++this.portfolioNationalityChangeToken;
         this.portfolioAutoManagerPending = false;
         this.portfolioAutoManagerError = null;
         this.portfolioAutoManagerReady = false;
         this.resetForm();
+        this.setDocsOnlyUiMode(false);
         this.petitionAssignmentsLoadError = null;
         this.petitionControllerOptionsError = null;
-        // Her modal acilisinda onceki kisideki manuel duzenleme durumu unutulur.
         this.petitionAssignmentsManuallyEdited = false;
 
-        // IPGATE_CLIENT_SETTINGS_TABS_V1: Modal her açıldığında Genel Bilgiler sekmesinden başla.
         const generalTabLink = document.querySelector('#personModalTabs a[href="#personGeneralTab"]');
         if (generalTabLink && window.$ && typeof window.$(generalTabLink).tab === 'function') {
             window.$(generalTabLink).tab('show');
@@ -649,17 +745,7 @@ export class PersonModalManager {
             document.getElementById('personModalTitle').textContent = 'Yeni Kişi Ekle';
         }
 
-        if (window.$) {
-            const $modal = window.$('#personModal');
-            $modal.appendTo('body');
-            $modal.modal({ backdrop: 'static', keyboard: false });
-            $modal.modal('show');
-            $modal.on('shown.bs.modal', function () {
-                const zIndex = 1050 + (10 * window.$('.modal:visible').length);
-                window.$(this).css('z-index', zIndex);
-                setTimeout(() => { window.$('.modal-backdrop').not('.modal-stack').css('z-index', zIndex - 1).addClass('modal-stack'); }, 0);
-            });
-        }
+        this.showBootstrapPersonModal();
     }
 
     syncMailPrefsAvailability() {
@@ -692,6 +778,65 @@ export class PersonModalManager {
     async handleSave(e) {
         e.preventDefault();
         const saveBtn = document.getElementById('savePersonBtn');
+
+        // Sadece Evrak Modu açıksa kişi alanlarına dokunmadan yalnız person_documents tablosunu güncelle
+        if (this.isDocsOnlyMode) {
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Kaydediliyor...';
+            try {
+                const docsPayload = [];
+                for (const doc of this.documents) {
+                    if (doc.isNew && doc.fileObj) {
+                        doc.url = await this.dataManager.uploadDocument(doc.fileObj, this.currentPersonId);
+                        doc.isNew = false;
+                    }
+                    docsPayload.push({
+                        person_id: this.currentPersonId,
+                        file_name: doc.fileName || doc.name || 'Belge',
+                        document_type: doc.type || doc.documentType || 'Vekaletname',
+                        url: doc.url,
+                        country_code: doc.countryCode || null,
+                        validity_date: doc.validityDate || null,
+                        authorized_party: doc.proxyParty || doc.authorizedParty || null
+                    });
+                }
+
+                const { error: delErr } = await supabase
+                    .from('person_documents')
+                    .delete()
+                    .eq('person_id', this.currentPersonId);
+                if (delErr) throw delErr;
+
+                if (docsPayload.length > 0) {
+                    const { error: insErr } = await supabase
+                        .from('person_documents')
+                        .insert(docsPayload);
+                    if (insErr) throw insErr;
+                }
+
+                if (this.docsToDelete && this.docsToDelete.length > 0) {
+                    for (const delUrl of this.docsToDelete) {
+                        if (this.dataManager.deleteDocument) {
+                            await this.dataManager.deleteDocument(delUrl);
+                        }
+                    }
+                    this.docsToDelete = [];
+                }
+
+                if (this.tempCallback) this.tempCallback({ id: this.currentPersonId });
+                else this.onSuccess({ id: this.currentPersonId });
+
+                showNotification('Evraklar başarıyla kaydedildi.', 'success');
+                window.$('#personModal').modal('hide');
+            } catch (err) {
+                showNotification('Evrak kayıt hatası: ' + err.message, 'error');
+            } finally {
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = '<i class="fas fa-save mr-2"></i>Kaydet';
+            }
+            return;
+        }
+
         const nameVal = document.getElementById('personName').value.trim();
 
         if (!nameVal) {
@@ -753,11 +898,12 @@ export class PersonModalManager {
                     doc.url = await this.dataManager.uploadDocument(doc.fileObj, this.currentPersonId);
                 }
                 processedDocs.push({
-                    documentType: doc.type, // YENİ ŞEMA UYUMU: type yerine documentType olarak yolluyoruz
+                    documentType: doc.type,
                     url: doc.url, 
                     validityDate: doc.validityDate,
                     countryCode: doc.countryCode, 
-                    fileName: doc.fileName
+                    fileName: doc.fileName,
+                    authorizedParty: doc.proxyParty || doc.authorizedParty || null
                 });
             }
 
@@ -1094,16 +1240,27 @@ export class PersonModalManager {
     addDocumentHandler() {
         const fileInput = document.getElementById('docFile');
         const file = fileInput.files[0];
+        const selectedDocType = document.getElementById('docType').value;
+        const customDescInput = document.getElementById('docCustomDescription');
+        const customDesc = customDescInput ? customDescInput.value.trim() : '';
         const proxyParty = document.getElementById('docProxyParty').value.trim();
         
         const isIndefinite = document.getElementById('docDateIndefinite').checked;
         const rawDate = document.getElementById('docDate').value;
         const validityDate = isIndefinite ? 'Süresiz' : rawDate;
 
-        if (!file) return showNotification('Lütfen bir dosya seçin.', 'warning');
+        if (selectedDocType === 'Diğer' && !customDesc) {
+            if (customDescInput) customDescInput.focus();
+            return showNotification('Lütfen "Diğer" evrak türü için doküman açıklaması giriniz.', 'warning');
+        }
+
+        if (!file) return showNotification('Lütfen bir PDF dosyası seçin.', 'warning');
+
+        // "Diğer" seçildiyse doküman tipi doğrudan girilen açıklama olarak kaydedilir ve gösterilir
+        const finalDocType = selectedDocType === 'Diğer' ? customDesc : selectedDocType;
 
         this.documents.push({
-            type: document.getElementById('docType').value,
+            type: finalDocType,
             proxyParty: proxyParty,
             validityDate: validityDate, 
             countryCode: document.getElementById('docCountry').value,
@@ -1115,6 +1272,10 @@ export class PersonModalManager {
         this.renderDocuments();
         
         fileInput.value = '';
+        document.getElementById('docType').value = 'Vekaletname';
+        if (customDescInput) customDescInput.value = '';
+        const customDescGroup = document.getElementById('docCustomDescGroup');
+        if (customDescGroup) customDescGroup.style.display = 'none';
         document.getElementById('docProxyParty').value = '';
         document.getElementById('docDate').value = '';
         document.getElementById('docDateIndefinite').checked = false; 
@@ -1601,7 +1762,8 @@ export class PersonModalManager {
         if (p.documents) {
             this.documents = p.documents.map(doc => ({
                 ...doc,
-                type: doc.documentType // Arayüz render metodunuz `doc.type` kullandığı için eşitliyoruz
+                type: doc.documentType,
+                proxyParty: doc.authorizedParty || doc.proxyParty || ''
             }));
         } else {
             this.documents = [];
@@ -1637,6 +1799,11 @@ export class PersonModalManager {
         
         const relatedList = document.getElementById('relatedListContainer');
         if (relatedList) relatedList.innerHTML = '';
+
+        const customDescInput = document.getElementById('docCustomDescription');
+        if (customDescInput) customDescInput.value = '';
+        const customDescGroup = document.getElementById('docCustomDescGroup');
+        if (customDescGroup) customDescGroup.style.display = 'none';
 
         // 👇 EKLENEN KISIM: İlgili kişi formunun UI durumu da sıfırlanmalı
         this.resetRelatedForm();

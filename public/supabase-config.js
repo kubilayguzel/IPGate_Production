@@ -1239,17 +1239,21 @@ export const ipRecordsService = {
     },
     
     async deleteParentWithChildren(parentId) {
-        const { error: childrenError } = await supabase.from('ip_records').delete().eq('parent_id', parentId);
-        if (childrenError) return { success: false, error: childrenError.message };
-        
-        const { error } = await supabase.from('ip_records').delete().eq('id', parentId);
-        if (error) return { success: false, error: error.message };
-        
-        // 🔥 ÇÖZÜM: Kayıt silindiğinde önbelleği temizle ki liste güncellensin!
+        const { data, error } = await supabase.rpc('delete_ip_record_safe', {
+            p_record_id: String(parentId)
+        });
+
+        if (error) {
+            return { success: false, error: error.message };
+        }
+        if (data && data.success === false) {
+            return { success: false, error: data.error || 'Kayıt silinemedi.' };
+        }
+
         if (window.localCache) {
             await window.localCache.remove('ip_records_cache');
         }
-        
+
         return { success: true };
     },
     

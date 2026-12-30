@@ -103,6 +103,26 @@
 .action-btn.edit-btn:hover { background: #fffbeb; color: #d97706; }
 .action-btn.delete-btn:hover { background: #fef2f2; color: #dc2626; }
 
+.action-btn.docs-btn { position: relative; }
+.action-btn.docs-btn:hover { background: #eff6ff; color: #1d4ed8; }
+.action-btn.docs-btn.has-docs { background: #fef2f2; color: #dc2626; }
+.action-btn.docs-btn.has-docs:hover { background: #fee2e2; color: #b91c1c; }
+.doc-count-badge {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #1e3c72;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+}
+
 /* Kişi adı üzerinde adres / vergi dairesi bilgi tooltip'i */
 .person-name-with-info {
     cursor: help;

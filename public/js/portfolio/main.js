@@ -864,7 +864,10 @@ class PortfolioController {
         if (!confirm('Bu kaydı silmek istediğinize emin misiniz?')) return;
         try {
             this.renderer.showLoading(true);
-            await this.dataManager.deleteRecord(id);
+            const delRes = await this.dataManager.deleteRecord(id);
+            if (delRes && delRes.success === false) {
+                throw new Error(delRes.error || 'Kayıt veritabanından silinemedi (bağlı alt kayıtlar mevcut).');
+            }
             showNotification('Kayıt silindi.', 'success');
             
             this.dataManager.clearCache();

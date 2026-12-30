@@ -385,7 +385,11 @@ export class PersonUIManager {
                         <span class="${p.portfolioManagerUserId ? 'font-weight-bold text-dark' : 'text-muted'}">${managerName}</span>
                         ${managerEmail ? `<div class="small text-muted">${managerEmail}</div>` : ''}
                     </td>
-                    <td class="text-right">
+                    <td class="text-right" style="white-space: nowrap;">
+                        <button class="action-btn docs-btn ${p.documentCount > 0 ? 'has-docs' : ''} btn-sm mr-1" data-id="${p.id}" title="Evraklar (PDF) Ekle / Görüntüle (${p.documentCount || 0})">
+                            <i class="fas fa-file-pdf"></i>
+                            ${p.documentCount > 0 ? `<span class="doc-count-badge">${p.documentCount}</span>` : ''}
+                        </button>
                         <button class="action-btn edit-btn btn-sm mr-1" data-id="${p.id}" title="Düzenle">
                             <i class="fas fa-edit edit-btn" data-id="${p.id}"></i>
                         </button>

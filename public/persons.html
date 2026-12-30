@@ -122,7 +122,9 @@
 
                 const id = target.dataset.id;
 
-                if (target.classList.contains('edit-btn')) {
+                if (target.classList.contains('docs-btn')) {
+                    modal.openDocumentsModal(id);
+                } else if (target.classList.contains('edit-btn')) {
                     modal.open(id);
                 } else if (target.classList.contains('delete-btn')) {
                     if(confirm('Bu kişiyi sistemden silmek istediğinizden emin misiniz?')) {

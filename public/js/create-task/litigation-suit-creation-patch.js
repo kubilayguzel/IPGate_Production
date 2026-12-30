@@ -492,15 +492,27 @@ if (!proto.__litigationStage1BPatched) {
             const activeStage =
                 stageKeyFromParentType(activeParent.transaction_type_id);
 
-            const scopes =
-                normalizeStringArray(metadata.suit_stage_scope);
+            const { data: activeParentTypeRow } = await supabase
+                .from('transaction_types')
+                .select('id, alias, name, allowed_child_types')
+                .eq('id', String(activeParent.transaction_type_id))
+                .maybeSingle();
+
+            const allowedOnParent = normalizeStringArray(
+                activeParentTypeRow?.allowed_child_types
+            );
+
+            // Aktif aşama altında 93 yalnız ilk derecede, 96 yalnız istinafta yeni iş olarak açılabilir
+            const blockedManualStageWork =
+                (String(activeParent.transaction_type_id) === '59' && typeId === '93') ||
+                (String(activeParent.transaction_type_id) === '60' && typeId === '96');
 
             if (
-                scopes.length > 0 &&
-                !scopes.includes(activeStage)
+                blockedManualStageWork ||
+                (allowedOnParent.length > 0 && !allowedOnParent.includes(typeId))
             ) {
                 throw new Error(
-                    `${taskType.alias || taskType.name || typeId} işlemi ${activeStage} aşamasında kullanılamaz.`
+                    `${taskType.alias || taskType.name || typeId} işlemi ${activeParentTypeRow?.alias || activeStage} aşamasında kullanılamaz (allowed_child_types dışında).`
                 );
             }
 

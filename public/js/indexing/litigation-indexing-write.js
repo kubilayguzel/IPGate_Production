@@ -414,6 +414,18 @@ function mapFirstInstanceClientOutcome(role, result) {
     return null;
 }
 
+function parentAllowedChildIds(manager, parentTypeId) {
+    const parentTypeObj = (manager.allTransactionTypes || []).find(
+        (t) => String(t.id) === String(parentTypeId)
+    );
+    if (!parentTypeObj) return [];
+
+    return normalizeStringArray(
+        parentTypeObj.allowed_child_types ??
+        parentTypeObj.allowedChildTypes
+    );
+}
+
 function canUseIncomingType(manager, typeObj, parentTx, rows) {
     if (!typeObj || !parentTx || !isSuitTypeObject(typeObj)) {
         return false;
@@ -427,6 +439,7 @@ function canUseIncomingType(manager, typeObj, parentTx, rows) {
         return false;
     }
 
+    // Gelen evrak indeksleme ekranında sadece gelen evraklar ve kararlar listelenir (work görevleri gizlenir)
     const kind = suitEventKind(typeObj);
     if (!['incoming', 'decision'].includes(kind)) {
         return false;
@@ -439,24 +452,27 @@ function canUseIncomingType(manager, typeObj, parentTx, rows) {
         return false;
     }
 
-    const scopes = suitStageScopes(typeObj);
+    // TEK KAYNAK: Seçili ana işlemin DB'deki allowed_child_types dizisi
+    const allowedIds = parentAllowedChildIds(
+        manager,
+        parentTx.transaction_type_id
+    );
+    if (!allowedIds.includes(String(typeObj.id))) {
+        return false;
+    }
+
+    // Aşama geçişi başlatan evrak kontrolü (örn. 92 -> İstinaf, 95 -> Yargıtay)
     const transition = stageTransitionOnIndex(typeObj);
-
-    if (!transition) {
-        return scopes.includes(currentStage);
+    if (!transition || currentStage === transition) {
+        return true;
     }
 
-    if (currentStage === transition) {
-        return scopes.includes(currentStage);
-    }
-
-    const previousStage =
-        transitionPreviousStage(transition);
-
+    const previousStage = transitionPreviousStage(transition);
     if (currentStage !== previousStage) {
         return false;
     }
 
+    // Hedef üst aşama zaten açılmışsa, geçiş evrakını eski aşama altında tekrar gösterme
     return !findDirectStageChild(
         rows,
         parentTx.id,

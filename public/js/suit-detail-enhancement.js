@@ -750,15 +750,22 @@ function transactionDateValue(tx) {
 }
 
 function childFlowType(tx) {
-    const typeId =
-        String(
-            tx?.transaction_type_id || ''
-        );
+    const typeRelation = normalizeRelationOne(tx?.transaction_types);
+    const kind = String(typeRelation?.suit_event_kind || '')
+        .toLowerCase()
+        .trim();
+    const typeId = String(tx?.transaction_type_id || '');
 
-    if (
-        ['70', '71', '72', '73', '74', '75', '76', '77', '78']
-            .includes(typeId)
-    ) {
+    // 1. Öncelik: Veritabanındaki suit_event_kind kolonu (bundan sonra eklenecek yeni tipler otomatik tanınır)
+    if (kind === 'decision') {
+        return {
+            key: 'incoming',
+            label: 'KARAR / İLAM',
+            icon: 'fa-gavel'
+        };
+    }
+
+    if (kind === 'incoming') {
         return {
             key: 'incoming',
             label: 'GELEN EVRAK',
@@ -766,8 +773,28 @@ function childFlowType(tx) {
         };
     }
 
+    if (kind === 'work') {
+        return {
+            key: 'work',
+            label: 'İŞ / ÇIKTI',
+            icon: 'fa-briefcase'
+        };
+    }
+
+    // 2. Yedek (Fallback): İlişki verisi boş gelirse güncel ID listesine bak
     if (
-        ['61', '62', '63', '64', '65']
+        ['70', '71', '72', '73', '74', '75', '76', '77', '78', '88', '89', '90', '92', '95']
+            .includes(typeId)
+    ) {
+        return {
+            key: 'incoming',
+            label: ['76', '77'].includes(typeId) ? 'KARAR / İLAM' : 'GELEN EVRAK',
+            icon: ['76', '77'].includes(typeId) ? 'fa-gavel' : 'fa-inbox'
+        };
+    }
+
+    if (
+        ['61', '62', '63', '64', '65', '91', '93', '94', '96', '97']
             .includes(typeId)
     ) {
         return {
@@ -1343,7 +1370,7 @@ async function loadStage2Data() {
                 task_id,
                 user_name,
                 user_email,
-                transaction_types (name, alias)
+                transaction_types (name, alias, suit_event_kind)
             `)
             .eq('ip_record_id', String(suitId))
             .order('transaction_date', { ascending: false }),

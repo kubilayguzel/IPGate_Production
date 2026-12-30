@@ -25,7 +25,7 @@ if (!proto.__manualLitigationExtensionInstalled) {
     // Marka/patent/tasarım manuel işlemleri ve yalnız yeni ana aşama kaydı etkilenmez.
     const REQUIRED_PDF_CHILDREN = new Set([
         '61', '62', '63', '70', '71', '76', '77',
-        '92', '93', '94', '95', '96', '97'
+        '88', '89', '92', '93', '94', '95', '96', '97'
     ]);
     const parentTypes = tx => PARENTS.has(String(tx?.transaction_type_id || tx?.type || '')) && String(tx?.transaction_hierarchy || tx?.transactionHierarchy || 'parent') === 'parent';
     const stageOf = id => FIRST.has(String(id)) ? 'first_instance' : STAGE[String(id)] || null;
@@ -154,19 +154,33 @@ if (!proto.__manualLitigationExtensionInstalled) {
         document.getElementById('manualSuitDecisionResult').style.display = child==='76' ? 'block' : 'none';
     }
 
+    function parseIdArray(raw) {
+        if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+        if (typeof raw === 'string') {
+            try {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+            } catch (_) {}
+        }
+        return [];
+    }
+
     function suitTypeChildren(m, parentTypeId) {
-        const stage = stageOf(parentTypeId);
-        if (!stage) return [];
+        const parentObj = ttype(m, parentTypeId);
+        if (!parentObj) return [];
+
+        const allowedIds = parseIdArray(
+            parentObj.allowed_child_types ?? parentObj.allowedChildTypes
+        );
+
         return (m.allTransactionTypes || []).filter(t => {
             if (String(t.ip_type) !== 'suit' || t.hierarchy !== 'child') return false;
             const id = String(t.id);
-            // Bu iki iş türü standart görev tamamlanmasında önceki aşamaya bağlıdır.
-            // Geçmişi MANUEL girerken dilekçe yeni açılmış kanun yolu aşamasının altında gösterilir.
-            if (id === '93') return stage === 'appeal';
-            if (id === '96') return stage === 'cassation';
-            const scopes = Array.isArray(t.suit_stage_scope) ? t.suit_stage_scope : [];
-            return scopes.includes(stage);
-        }).sort((a,b) => Number(a.id)-Number(b.id));
+            // İlk derecede 93, İstinafta 96 yeni aşamayı açan işler olduğu için manuel geçmişte kendi açtıkları aşama altında tutulur
+            if (parentTypeId !== '59' && id === '93') return false;
+            if (parentTypeId !== '60' && id === '96') return false;
+            return allowedIds.includes(id);
+        }).sort((a, b) => Number(a.id) - Number(b.id));
     }
 
     proto.searchRecords = async function(q) {

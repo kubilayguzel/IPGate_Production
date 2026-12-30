@@ -437,6 +437,7 @@ async function resolveTriggeredTask(
             'transaction_id',
             String(transaction.id)
         )
+        .not('task_type_id', 'in', '("66","87")')
         .order(
             'created_at',
             { ascending: false }
@@ -763,6 +764,16 @@ export async function handleLitigationIndexed(
             transaction
         );
 
+        // Bu gelen evrak için oluşturulmuş 66 - İtiraz/Dava Değerlendirme görevini bul
+        const { data: evalTask } = await supabaseAdmin
+            .from('tasks')
+            .select('id, status, official_due_date')
+            .eq('transaction_id', String(transaction.id))
+            .eq('task_type_id', '66')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
         const {
             data: rule,
             error: ruleError
@@ -969,10 +980,11 @@ export async function handleLitigationIndexed(
         const finalStatus =
             recipients.to.length === 0
                 ? 'missing_info'
-                : 'pending';
+                : (evalTask?.id ? 'evaluation_pending' : 'pending');
 
         const deadlineRaw =
             task?.official_due_date ||
+            evalTask?.official_due_date ||
             null;
 
         const mailPayload = {
@@ -983,9 +995,9 @@ export async function handleLitigationIndexed(
                 String(suit.id),
 
             associated_task_id:
-                task?.id
-                    ? String(task.id)
-                    : null,
+                evalTask?.id
+                    ? String(evalTask.id)
+                    : (task?.id ? String(task.id) : null),
 
             source_document_id:
                 sourceDocumentId,
@@ -1204,6 +1216,8 @@ export async function handleLitigationIndexed(
                     recipients.cc.length,
                 taskId:
                     task?.id || null,
+                evaluationTaskId:
+                    evalTask?.id || null,
                 status:
                     finalStatus
             },

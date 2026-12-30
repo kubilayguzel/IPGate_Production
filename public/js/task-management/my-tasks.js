@@ -785,10 +785,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const task = this.allTasks.find(t => t.id === taskId);
                     if (!task) return;
 
-                    // Eğer Tahakkuk işiyse modalı aç
+                    // Eğer Tahakkuk işiyse modalı aç; 66 Değerlendirme işiyse doğrudan Değerlendirme Editörünü aç
                     const taskTypeStr = String(task.taskType || task.task_type_id || '');
                     if (taskTypeStr === '53' || task.taskType === 'accrual_creation') {
                         this.openCompleteAccrualModal(taskId);
+                    } else if (taskTypeStr === '66') {
+                        this.showTaskDetailModal(taskId);
                     } 
                     else {
                         // İş tipini analiz et (Garantili uyuşma için yedekli kontrol)

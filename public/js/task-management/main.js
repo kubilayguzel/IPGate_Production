@@ -709,6 +709,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const task = this.allTasks.find(t => t.id === taskId);
                         if (task && (String(task.taskType) === '53' || task.taskType === 'accrual_creation')) {
                             this.openCompleteAccrualModal(taskId);
+                        } else if (task && String(task.taskType || task.task_type_id || '') === '66') {
+                            this.showTaskDetailModal(taskId);
                         } else {
                             window.location.href = `task-update.html?id=${taskId}`;
                         }

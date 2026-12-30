@@ -653,6 +653,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                         client_id,
                         client_role,
                         ip_record_id,
+                        task_id,
                         status
                     `)
                     .eq(
@@ -1462,6 +1463,180 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
             };
         };
 
+    // Tüm dava müvekkilleri ve tüm indekslenen dava evrakları için (is_evaluation_required bakılmaksızın)
+    // 66 - İtiraz/Dava Değerlendirme İşi oluşturucu. Atamayı tetiklenen işin sorumlusundan miras alır.
+    proto._ensureLitigationEvaluationTask =
+        async function({
+            incomingDocument,
+            context,
+            client,
+            primaryTaskId = null,
+            officialDueDate = null
+        }) {
+            const suit = context.suit;
+            const sourceTx = context.sourceTx;
+            const sourceTransactionId = String(sourceTx.id);
+            const sourceDocId = String(incomingDocument.id || this.pdfId || '');
+
+            // 1. Duplicate koruması: Aynı gelen evrak transaction'ı için ikinci bir 66 açma
+            const existing66Id = await this._findExistingLitigationTask({
+                sourceTransactionId,
+                taskTypeId: '66'
+            });
+
+            if (existing66Id) {
+                return {
+                    created: false,
+                    taskId: String(existing66Id),
+                    duplicatePrevented: true
+                };
+            }
+
+            // 2. Atanacak kişiyi belirle:
+            // Öncelik 1: Aynı indekslemede oluşan asıl dava işinin (61/62/63/65/93/94/96/97) atanan sorumlusu
+            // Öncelik 2: Bu dava dosyasında (ip_record_id = suit.id) daha önce açılmış son işin sorumlusu
+            // Öncelik 3: Davayı doğuran açılış işinin (suit.task_id) sorumlusu
+            // Öncelik 4: Müvekkilin portföy yöneticisi veya işlemi yapan mevcut kullanıcı
+            let targetAssigneeUid = null;
+
+            if (primaryTaskId) {
+                const { data: pTask } = await supabase
+                    .from('tasks')
+                    .select('assigned_to')
+                    .eq('id', String(primaryTaskId))
+                    .maybeSingle();
+                if (pTask?.assigned_to) {
+                    targetAssigneeUid = String(pTask.assigned_to);
+                }
+            }
+
+            if (!targetAssigneeUid) {
+                const { data: latestSuitTask } = await supabase
+                    .from('tasks')
+                    .select('assigned_to')
+                    .eq('ip_record_id', String(suit.id))
+                    .not('task_type_id', 'in', '("53","66","83","87")')
+                    .not('assigned_to', 'is', null)
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+                if (latestSuitTask?.assigned_to) {
+                    targetAssigneeUid = String(latestSuitTask.assigned_to);
+                }
+            }
+
+            if (!targetAssigneeUid && suit.task_id) {
+                const { data: openingTask } = await supabase
+                    .from('tasks')
+                    .select('assigned_to')
+                    .eq('id', String(suit.task_id))
+                    .maybeSingle();
+                if (openingTask?.assigned_to) {
+                    targetAssigneeUid = String(openingTask.assigned_to);
+                }
+            }
+
+            if (!targetAssigneeUid && client?.clientId) {
+                const { data: clientPerson } = await supabase
+                    .from('persons')
+                    .select('portfolio_manager_user_id')
+                    .eq('id', String(client.clientId))
+                    .maybeSingle();
+                if (clientPerson?.portfolio_manager_user_id) {
+                    targetAssigneeUid = String(clientPerson.portfolio_manager_user_id);
+                }
+            }
+
+            if (!targetAssigneeUid && this.currentUser?.id) {
+                targetAssigneeUid = String(this.currentUser.id);
+            }
+
+            let targetAssigneeEmail = null;
+            if (targetAssigneeUid) {
+                const { data: uRow } = await supabase
+                    .from('users')
+                    .select('email, disabled')
+                    .eq('id', targetAssigneeUid)
+                    .maybeSingle();
+                if (uRow && !uRow.disabled) {
+                    targetAssigneeEmail = uRow.email || null;
+                }
+            }
+
+            // 3. Son tarih hesabı: Tetiklenme anı + 5 takvim günü (varsa asıl işin resmi son tarihini aşamaz)
+            const nowDate = new Date();
+            const fiveDay = new Date(nowDate);
+            fiveDay.setDate(fiveDay.getDate() + 5);
+            const evalDeadline = (
+                officialDueDate instanceof Date &&
+                !Number.isNaN(officialDueDate.getTime()) &&
+                officialDueDate < fiveDay
+            )
+                ? new Date(officialDueDate)
+                : fiveDay;
+            const evalDeadlineIso = evalDeadline.toISOString();
+
+            const suitLabel = suit.file_no || suit.title || String(suit.id);
+            const incomingLabel = txTypeName(this, sourceTx.transaction_type_id);
+
+            const createRes = await taskService.createTask({
+                title: `İtiraz/Dava Değerlendirme - ${suitLabel} (${incomingLabel})`,
+                description: `${incomingLabel} evrakına ilişkin müvekkil bildirim mail taslağını değerlendirip görüşünüzü ekleyerek onaylayınız.`,
+                task_type_id: '66',
+                status: 'open',
+                priority: 'high',
+                ip_record_id: String(suit.id),
+                task_owner_id: client?.clientId || null,
+                transaction_id: sourceTransactionId,
+                assigned_to: targetAssigneeUid,
+                official_due_date: evalDeadlineIso,
+                operational_due_date: evalDeadlineIso,
+                details: {
+                    litigation_evaluation: true,
+                    source_document_id: sourceDocId,
+                    source_transaction_id: sourceTransactionId,
+                    related_work_task_id: primaryTaskId ? String(primaryTaskId) : null,
+                    suit_id: String(suit.id),
+                    suit_file_no: suit.file_no || null,
+                    court_name: suit.court_name || null,
+                    triggering_transaction_type: String(sourceTx.transaction_type_id),
+                    assigned_to_email: targetAssigneeEmail
+                },
+                history: [
+                    {
+                        action: `${incomingLabel} indekslendi; 66 - İtiraz/Dava Değerlendirme görevi otomatik oluşturuldu.`,
+                        timestamp: nowDate.toISOString(),
+                        userEmail: this.currentUser?.email || null
+                    }
+                ]
+            });
+
+            if (!createRes?.success) {
+                throw new Error(
+                    createRes?.error?.message ||
+                    createRes?.error ||
+                    '66 numaralı İtiraz/Dava Değerlendirme görevi oluşturulamadı.'
+                );
+            }
+
+            const evalTaskId = String(createRes.data?.id || createRes.id);
+
+            // task_assignments tablosunda 66 için 'portfolio_manager' kuralı tanımlıysa
+            // addTask içindeki DB trigger'ı assigned_to alanını farklı kişiye çevirmesin diye hedef sorumluyu kesinleştiriyoruz:
+            if (targetAssigneeUid) {
+                await supabase
+                    .from('tasks')
+                    .update({ assigned_to: targetAssigneeUid })
+                    .eq('id', evalTaskId);
+            }
+
+            return {
+                created: true,
+                taskId: evalTaskId,
+                assignedTo: targetAssigneeUid
+            };
+        };
+
     proto._markLitigationMailReady =
         async function() {
             if (!this.pdfId) {
@@ -1673,8 +1848,16 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                 );
 
             if (!rule) {
-                // Usul görevi üretmeyen dava evraklarında da (örn. 70+davacı, duruşma zaptı, ara karar vb.)
-                // müvekkil yabancı ise 87 - Karar / Tebligat Bildirim İşi oluşturulmalıdır!
+                // Usul görevi üretmeyen dava evraklarında da (duruşma zaptı, ara karar, tensip, kesinleşme, lehe karar vb.)
+                // tüm müvekkiller için 66 - İtiraz/Dava Değerlendirme İşi ve yabancı müvekkil ise 87 işi oluşturulur!
+                const eval66 = await this._ensureLitigationEvaluationTask({
+                    incomingDocument,
+                    context,
+                    client,
+                    primaryTaskId: null,
+                    officialDueDate: null
+                });
+
                 const notif87 = await this._ensureForeignLitigationNotificationTask({
                     incomingDocument,
                     context,
@@ -1682,18 +1865,18 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     officialDueDate: null
                 });
 
-                if (notif87?.created) {
-                    showNotification(
-                        'Yabancı müvekkil için 87 numaralı Karar / Tebligat Bildirim İşi otomatik oluşturuldu.',
-                        'info',
-                        6000
-                    );
+                if (eval66?.created || notif87?.created) {
+                    const msgs = [];
+                    if (eval66?.created) msgs.push('İtiraz/Dava Değerlendirme (66) görevi oluşturuldu');
+                    if (notif87?.created) msgs.push('Yabancı müvekkil için 87 Bildirim İşi açıldı');
+                    showNotification(msgs.join(' · ') + '.', 'info', 6500);
                 }
 
                 return {
                     readyForMail: true,
                     taskCreated: false,
                     taskId: null,
+                    evaluationTaskId: eval66?.taskId || null,
                     notificationTaskId: notif87?.taskId || null,
                     reason: 'no_task_rule'
                 };
@@ -1708,8 +1891,6 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                         rule
                     });
 
-            // Usul görevi (61/62/63/65/93/94/96/97) oluşturulduktan hemen sonra,
-            // mail-ready tetiklenmeden ÖNCE yabancı müvekkil için 87 bildirim işini oluştur!
             let existingOfficialDue = result.officialDue || null;
             if (!existingOfficialDue && result.taskId) {
                 try {
@@ -1724,6 +1905,15 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     }
                 } catch (_) {}
             }
+
+            // Mail-ready tetiklenmeden ÖNCE aynı sorumluya 66 Değerlendirme İşi ve yabancıysa 87 Bildirim İşini oluştur!
+            const eval66 = await this._ensureLitigationEvaluationTask({
+                incomingDocument,
+                context,
+                client,
+                primaryTaskId: result.taskId || null,
+                officialDueDate: existingOfficialDue
+            });
 
             const notif87 = await this._ensureForeignLitigationNotificationTask({
                 incomingDocument,
@@ -1764,6 +1954,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     readyForMail: true,
                     taskCreated: false,
                     taskId: result.taskId,
+                    evaluationTaskId: eval66?.taskId || null,
                     notificationTaskId: notif87?.taskId || null,
                     duplicatePrevented: true
                 };
@@ -1780,13 +1971,17 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                     readyForMail: true,
                     taskCreated: true,
                     taskId: result.taskId,
+                    evaluationTaskId: eval66?.taskId || null,
                     notificationTaskId: notif87?.taskId || null,
                     ownerMissing: true
                 };
             }
 
-            const notifSuffix = notif87?.created
-                ? ' (Yabancı müvekkil için 87 Bildirim İşi de açıldı.)'
+            const extraNotes = [];
+            if (eval66?.created) extraNotes.push('66 Değerlendirme İşi');
+            if (notif87?.created) extraNotes.push('87 Bildirim İşi');
+            const notifSuffix = extraNotes.length
+                ? ` (${extraNotes.join(' ve ')} de açıldı.)`
                 : '';
 
             showNotification(
@@ -1799,6 +1994,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                 readyForMail: true,
                 taskCreated: true,
                 taskId: result.taskId,
+                evaluationTaskId: eval66?.taskId || null,
                 notificationTaskId: notif87?.taskId || null,
                 duplicatePrevented: false
             };

@@ -102,31 +102,59 @@ export class TaskDataManager {
         if (!searchText || searchText.length < 2) return [];
 
         try {
-            let query = supabase.from('suits').select('*');
-            query = query.or(`file_no.ilike.%${searchText}%,court_name.ilike.%${searchText}%,plaintiff.ilike.%${searchText}%,defendant.ilike.%${searchText}%`);
+            let query = supabase
+                .from('suits')
+                .select('*, client_person:persons!client_id(id, name, email)');
+            query = query.or(`file_no.ilike.%${searchText}%,court_name.ilike.%${searchText}%,title.ilike.%${searchText}%,opposing_party.ilike.%${searchText}%,suit_type.ilike.%${searchText}%`);
 
             const { data, error } = await query.limit(50);
-            if (error) throw error;
+            if (error) {
+                const fallback = await supabase
+                    .from('suits')
+                    .select('*')
+                    .or(`file_no.ilike.%${searchText}%,court_name.ilike.%${searchText}%,title.ilike.%${searchText}%,opposing_party.ilike.%${searchText}%,suit_type.ilike.%${searchText}%`)
+                    .limit(50);
+                if (fallback.error) throw fallback.error;
+                return (fallback.data || []).map(doc => ({
+                    id: doc.id,
+                    ...doc,
+                    caseNo: doc.file_no || '-',
+                    displayFileNumber: doc.file_no || '-',
+                    displayCourt: doc.court_name || 'Mahkeme Yok',
+                    displayClient: '-',
+                    client: doc.client_id ? { id: doc.client_id, name: '-' } : null,
+                    opposingParty: doc.opposing_party || '-',
+                    _source: 'suit'
+                }));
+            }
 
-            return data.map(doc => {
+            return (data || []).map(doc => {
                 let validMatch = true;
                 if (allowedTypeIds && allowedTypeIds.length > 0 && allowedTypeIds.length <= 10) {
                     if (!allowedTypeIds.includes(String(doc.transaction_type_id))) validMatch = false;
                 }
-                
-                if(!validMatch) return null;
+                if (!validMatch) return null;
+
+                const clientObj = doc.client_person
+                    ? { id: doc.client_person.id, name: doc.client_person.name, email: doc.client_person.email }
+                    : (doc.client_id ? { id: doc.client_id, name: '-' } : null);
 
                 return {
                     id: doc.id,
                     ...doc,
-                    displayFileNumber: doc.file_no || '-', 
+                    caseNo: doc.file_no || '-',
+                    displayFileNumber: doc.file_no || '-',
                     displayCourt: doc.court_name || 'Mahkeme Yok',
-                    displayClient: doc.client_name || doc.plaintiff || '-', 
-                    opposingParty: doc.opposing_party || doc.defendant || '-',
-                    _source: 'suit' 
+                    displayClient: clientObj?.name || '-',
+                    client: clientObj,
+                    opposingParty: doc.opposing_party || '-',
+                    _source: 'suit'
                 };
             }).filter(Boolean);
-        } catch (error) { return []; }
+        } catch (error) {
+            console.error('Dava arama hatası:', error);
+            return [];
+        }
     }
 
     async fetchAndStoreBulletinData(bulletinId) {

@@ -867,13 +867,13 @@ export class AccrualUIManager {
                         if (pTask) {
                             // 1. documents array'inde ara
                             if (pTask.documents && Array.isArray(pTask.documents)) {
-                                epatsDoc = pTask.documents.find(d => d.type === 'epats_document');
+                                epatsDoc = pTask.documents.find(d => d.type === 'epats_document' || d.type === 'court_filed_pdf');
                             }
                             // 2. details JSON'ında ara
                             if (!epatsDoc && pTask.details) {
                                 let pd = typeof pTask.details === 'string' ? JSON.parse(pTask.details) : pTask.details;
                                 if (pd.documents && Array.isArray(pd.documents)) {
-                                    epatsDoc = pd.documents.find(d => d.type === 'epats_document');
+                                    epatsDoc = pd.documents.find(d => d.type === 'epats_document' || d.type === 'court_filed_pdf');
                                 }
                             }
                         }
@@ -891,7 +891,9 @@ export class AccrualUIManager {
                                 .order('uploaded_at', { ascending: false })
                             .then(({data: docData, error: docError}) => {
                                 if (docData && docData.length > 0) {
-                                    const targetDoc = docData.find(d => d.document_type === 'epats_document') || docData[0];
+                                    const targetDoc = docData.find(d => d.document_type === 'epats_document' || d.document_type === 'court_filed_pdf')
+                                        || docData.find(d => !['petition', 'petition_previous'].includes(d.document_type))
+                                        || docData[0];
                                     console.log(`[DEBUG-DOC] ✅ task_documents tablosundan Belge Seçildi:`, targetDoc);
                                     this.editFormManager.showEpatsDoc({
                                         url: targetDoc.document_url,

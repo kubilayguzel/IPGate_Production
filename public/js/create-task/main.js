@@ -521,6 +521,7 @@ class CreateTaskController {
             this.accrualFormManager = new AccrualFormManager('createTaskAccrualContainer', 'createTaskAcc', this.state.allPersons);
             this.accrualFormManager.render();
         }
+        this.applyDefaultAccrualTriggerState(selectedType);
 
         setTimeout(() => { initTaskDatePickers(); this.setupBrandExample(); }, 100);
         this.setupIpRecordSearch();
@@ -533,6 +534,35 @@ class CreateTaskController {
         
         this.dedupeActionButtons();
         this.validator.checkCompleteness(this.state);
+    }
+
+    applyDefaultAccrualTriggerState(selectedType) {
+        const freeCheckbox = document.getElementById('isFreeTransaction');
+        const toggleBtn = document.getElementById('toggleAccrualFormBtn');
+        const wrapper = document.getElementById('accrualToggleWrapper');
+        if (!freeCheckbox) return;
+
+        // DB'de triggers_accrual === false olan işlerde (örn. 62, 63, 64, 65, 91 ara dilekçeler)
+        // "Ücretsiz İşlem (Tahakkuk Oluşmayacak)" tiki varsayılan seçili gelir; kullanıcı isterse kaldırabilir.
+        const shouldBeFreeByDefault = selectedType
+            ? (selectedType.triggers_accrual === false || selectedType.triggersAccrual === false)
+            : false;
+
+        freeCheckbox.checked = shouldBeFreeByDefault;
+        this.state.isFreeTransaction = shouldBeFreeByDefault;
+
+        if (shouldBeFreeByDefault) {
+            if (wrapper) wrapper.style.display = 'none';
+            if (toggleBtn) {
+                toggleBtn.disabled = true;
+                toggleBtn.innerHTML = '<i class="fas fa-chevron-down mr-2"></i> Tahakkuk Formu Aç';
+                toggleBtn.classList.remove('btn-outline-secondary');
+                toggleBtn.classList.add('btn-outline-primary');
+            }
+            if (this.accrualFormManager) this.accrualFormManager.reset();
+        } else {
+            if (toggleBtn) toggleBtn.disabled = false;
+        }
     }
 
     handleOriginChange(val, keepSelections = false) {
@@ -1137,8 +1167,13 @@ class CreateTaskController {
 
             document.getElementById('selectedIpRecordContainer').style.display = 'block';
             this.uiManager.fillAndLockLawsuitFields(record);
-            if (record.client) { this.state.selectedRelatedParties = [record.client]; } 
-            else if (record.clientName) { this.state.selectedRelatedParties = [{ id: 'auto', name: record.clientName }]; }
+            if (record.client && record.client.id) {
+                const fullPerson = (this.state.allPersons || []).find(p => String(p.id) === String(record.client.id));
+                this.state.selectedRelatedParties = [fullPerson || record.client];
+            } else if (record.client_id) {
+                const fullPerson = (this.state.allPersons || []).find(p => String(p.id) === String(record.client_id));
+                if (fullPerson) this.state.selectedRelatedParties = [fullPerson];
+            }
 
             this.validator.checkCompleteness(this.state);
             return;

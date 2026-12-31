@@ -582,6 +582,10 @@ export const transactionTypeService = {
             applicableToMainType: t.applicable_to_main_type || (t.ip_type ? [t.ip_type] : []),
             hierarchy: t.hierarchy,
             isTopLevelSelectable: t.is_top_level_selectable,
+            triggers_accrual: t.triggers_accrual !== false,
+            triggersAccrual: t.triggers_accrual !== false,
+            suit_event_kind: t.suit_event_kind || null,
+            relatedAssetSource: t.suit_event_kind === 'work' ? 'suits' : undefined,
             code: t.id, 
             ...t.details 
         }));
@@ -2081,6 +2085,7 @@ export const accrualService = {
                         .eq('id', String(task.ip_record_id))
                         .maybeSingle();
                     if (suit) {
+                        task._isSuitRecord = true;
                         fileNo = fileNo || suit.file_no || null;
                         markName = markName || suit.title || suit.court_name || null;
                     }
@@ -2099,7 +2104,7 @@ export const accrualService = {
             const lines = [];
             if (workName) lines.push(`İş: ${workName}`);
             if (fileNo) lines.push(`Dosya No: ${fileNo}`);
-            if (markName) lines.push(`Marka: ${markName}`);
+            if (markName) lines.push(`${task._isSuitRecord ? 'Dava' : 'Marka'}: ${markName}`);
 
             return lines.length ? lines.join('\n') : null;
         } catch (error) {
@@ -2698,6 +2703,15 @@ export const feeCalculationService = {
                 if (applicants && applicants.person_id) {
                     clientId = applicants.person_id;
                     console.log(`[CALCULATION ENGINE] ✅ Başvuru sahibi Müvekkil olarak atandı: ${clientId}`);
+                } else {
+                    const { data: suitRec } = await supabase.from('suits')
+                        .select('client_id')
+                        .eq('id', String(actualRecordId))
+                        .maybeSingle();
+                    if (suitRec && suitRec.client_id) {
+                        clientId = suitRec.client_id;
+                        console.log(`[CALCULATION ENGINE] ✅ Dava müvekkili (suits.client_id) Müvekkil olarak atandı: ${clientId}`);
+                    }
                 }
             }
             

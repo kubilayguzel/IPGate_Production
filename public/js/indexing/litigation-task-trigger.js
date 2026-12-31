@@ -1463,6 +1463,130 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
             };
         };
 
+    // Dava PDF indekslemesi ile otomatik açılan dava görevi (örn. 61, 93, 94, 96, 97)
+    // transaction_types.triggers_accrual = true ise bağlı "53 - Tahakkuk Oluşturma" görevini
+    // status = 'pending' (Beklemede) olarak açar. Asıl dava görevi 'completed' olduğunda
+    // DB'deki trg_handle_accrual_task_status trigger'ı bu işi otomatik 'open' (Açık) yapar.
+    proto._ensureLitigationAccrualTask =
+        async function({
+            context,
+            client,
+            parentTaskId,
+            triggeredTaskTypeId
+        }) {
+            if (!parentTaskId || !triggeredTaskTypeId) {
+                return { created: false, taskId: null, reason: 'missing_parent_task' };
+            }
+
+            const triggeredTypeObj = txTypeObject(this, triggeredTaskTypeId);
+            const triggersAccrual = triggeredTypeObj
+                ? (triggeredTypeObj.triggers_accrual !== false && triggeredTypeObj.triggersAccrual !== false)
+                : false;
+
+            if (!triggersAccrual) {
+                return { created: false, taskId: null, reason: 'triggers_accrual_false' };
+            }
+
+            // Duplicate koruması: Aynı parent_task_id için zaten bir 53 işi varsa ikinci kez açma
+            const { data: existing53, error: existErr } = await supabase
+                .from('tasks')
+                .select('id')
+                .eq('task_type_id', '53')
+                .eq('details->>parent_task_id', String(parentTaskId))
+                .limit(1)
+                .maybeSingle();
+
+            if (existErr) {
+                throw new Error('Mevcut 53 tahakkuk görevi kontrol edilemedi: ' + existErr.message);
+            }
+
+            if (existing53?.id) {
+                return { created: false, taskId: String(existing53.id), duplicatePrevented: true };
+            }
+
+            // 53 atama kuralını (task_assignments -> id='53') ve kullanıcı e-postasını çöz
+            let assignedUid = null;
+            let assignedEmail = 'Atanmamış';
+            try {
+                const { data: rule53 } = await supabase
+                    .from('task_assignments')
+                    .select('assignee_ids')
+                    .eq('id', '53')
+                    .maybeSingle();
+
+                if (rule53?.assignee_ids?.length > 0) {
+                    assignedUid = String(rule53.assignee_ids[0]);
+                    const { data: u53 } = await supabase
+                        .from('users')
+                        .select('id, email, disabled')
+                        .eq('id', assignedUid)
+                        .maybeSingle();
+                    if (u53 && !u53.disabled) {
+                        assignedEmail = u53.email || 'Atanmamış';
+                    }
+                }
+            } catch (err) {
+                console.warn('[LITIGATION ACCRUAL] 53 atama kuralı okunamadı:', err);
+            }
+
+            // Müvekkil adını çöz
+            let clientName = '-';
+            if (client?.clientId) {
+                const { data: pRow } = await supabase
+                    .from('persons')
+                    .select('name')
+                    .eq('id', String(client.clientId))
+                    .maybeSingle();
+                if (pRow?.name) clientName = pRow.name;
+            }
+
+            const suit = context.suit;
+            const suitLabel = suit.file_no || suit.title || String(suit.id);
+            const taskTypeLabel = txTypeName(this, triggeredTaskTypeId);
+            const parentTaskTitle = `${taskTypeLabel} - ${suitLabel}`;
+
+            const createRes = await taskService.createTask({
+                task_type_id: '53',
+                title: `Tahakkuk Oluşturma: ${parentTaskTitle}`,
+                description: `"${parentTaskTitle}" dava işi otomatik oluşturuldu. Dava işi tamamlandığında tahakkuk görevi aktifleşecektir.`,
+                priority: 'high',
+                status: 'pending',
+                assigned_to: assignedUid,
+                ip_record_id: String(suit.id),
+                task_owner_id: client?.clientId || null,
+                details: {
+                    parent_task_id: String(parentTaskId),
+                    originalTaskType: String(triggeredTaskTypeId),
+                    assigned_to_email: assignedEmail,
+                    iprecord_application_no: suit.file_no || '-',
+                    iprecord_title: suit.title || suit.court_name || parentTaskTitle,
+                    iprecord_applicant_name: clientName,
+                    source: 'litigation_index_auto_accrual'
+                },
+                history: [
+                    {
+                        action: `"${parentTaskTitle}" görevi için Beklemede durumunda otomatik tahakkuk işi oluşturuldu.`,
+                        timestamp: new Date().toISOString(),
+                        userEmail: this.currentUser?.email || null
+                    }
+                ]
+            });
+
+            if (!createRes?.success) {
+                throw new Error(
+                    createRes?.error?.message ||
+                    createRes?.error ||
+                    '53 numaralı Tahakkuk Oluşturma görevi açılamadı.'
+                );
+            }
+
+            const accrualTaskId = String(createRes.data?.id || createRes.id);
+            return {
+                created: true,
+                taskId: accrualTaskId
+            };
+        };
+
     // Tüm dava müvekkilleri ve tüm indekslenen dava evrakları için (is_evaluation_required bakılmaksızın)
     // 66 - İtiraz/Dava Değerlendirme İşi oluşturucu. Atamayı tetiklenen işin sorumlusundan miras alır.
     proto._ensureLitigationEvaluationTask =
@@ -1906,6 +2030,15 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                 } catch (_) {}
             }
 
+            // Tetiklenen dava görevi ücrete tabiyse (triggers_accrual = true: 61, 93, 94, 96, 97)
+            // Beklemede (pending) statüsünde 53 - Tahakkuk Oluşturma işini oluştur!
+            const acc53 = await this._ensureLitigationAccrualTask({
+                context,
+                client,
+                parentTaskId: result.taskId || null,
+                triggeredTaskTypeId: rule.taskTypeId
+            });
+
             // Mail-ready tetiklenmeden ÖNCE aynı sorumluya 66 Değerlendirme İşi ve yabancıysa 87 Bildirim İşini oluştur!
             const eval66 = await this._ensureLitigationEvaluationTask({
                 incomingDocument,
@@ -1978,6 +2111,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
             }
 
             const extraNotes = [];
+            if (acc53?.created) extraNotes.push('Beklemede Tahakkuk İşi');
             if (eval66?.created) extraNotes.push('66 Değerlendirme İşi');
             if (notif87?.created) extraNotes.push('87 Bildirim İşi');
             const notifSuffix = extraNotes.length
@@ -1994,6 +2128,7 @@ if (!proto.__litigationTaskAutomationStage5Patched) {
                 readyForMail: true,
                 taskCreated: true,
                 taskId: result.taskId,
+                accrualTaskId: acc53?.taskId || null,
                 evaluationTaskId: eval66?.taskId || null,
                 notificationTaskId: notif87?.taskId || null,
                 duplicatePrevented: false

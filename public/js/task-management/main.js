@@ -948,7 +948,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const getEpats = (t) => {
                     if (!t) return null;
-                    if (t.documents && Array.isArray(t.documents)) return t.documents.find(d => d.type === 'epats_document');
+                    if (t.documents && Array.isArray(t.documents)) return t.documents.find(d => d.type === 'epats_document' || d.type === 'court_filed_pdf');
                     return t.epatsDocument || null;
                 };
 
@@ -1045,7 +1045,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (pTask && pTask.details) {
                             let pDetails = typeof pTask.details === 'string' ? JSON.parse(pTask.details) : pTask.details;
                             if (pDetails.documents && Array.isArray(pDetails.documents)) {
-                                epatsDoc = pDetails.documents.find(d => d.type === 'epats_document');
+                                epatsDoc = pDetails.documents.find(d => d.type === 'epats_document' || d.type === 'court_filed_pdf');
                             }
                         }
 
@@ -1057,8 +1057,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 .order('uploaded_at', { ascending: false });
 
                             if (docData && docData.length > 0) {
-                                const targetDoc = docData.find(d => d.document_type === 'epats_document') || docData[0];
-                                epatsDoc = { name: targetDoc.document_name, url: targetDoc.document_url, type: 'epats_document' };
+                                const targetDoc = docData.find(d => d.document_type === 'epats_document' || d.document_type === 'court_filed_pdf')
+                                    || docData.find(d => !['petition', 'petition_previous'].includes(d.document_type))
+                                    || docData[0];
+                                epatsDoc = { name: targetDoc.document_name, url: targetDoc.document_url, type: targetDoc.document_type || 'epats_document' };
                             }
                         }
 

@@ -113,8 +113,8 @@ export class TaskUpdateDataManager {
             // Taraflar listesini (Array) ana objeden ayır
             const { suitParties, ...cleanSuitData } = suitData;
 
-            // Gereksiz/Eski alanları temizle (Eski tabloda kalan kalıntıları veritabanına göndermiyoruz)
-            ['plaintiff', 'defendant', 'opposing_party', 'opposing_counsel', 'suit_parties'].forEach(k => delete cleanSuitData[k]);
+            // Yalnızca tabloda bulunmayan eski alanları temizle (opposing_party ve client_role suits tablosunda aktiftir!)
+            ['plaintiff', 'defendant', 'suit_parties'].forEach(k => delete cleanSuitData[k]);
             Object.keys(cleanSuitData).forEach(key => {
                 if (cleanSuitData[key] === undefined) delete cleanSuitData[key];
             });
@@ -122,33 +122,29 @@ export class TaskUpdateDataManager {
             let currentSuitId = existingSuit?.id;
 
             if (currentSuitId) {
-                // Mevcut davayı güncelle
                 delete cleanSuitData.id;
                 const { error } = await supabase.from('suits').update(cleanSuitData).eq('id', currentSuitId);
                 if (error) throw error;
             } else {
-                // Yeni dava oluştur
                 currentSuitId = cleanSuitData.id || crypto.randomUUID();
                 cleanSuitData.id = currentSuitId;
                 const { error } = await supabase.from('suits').insert([cleanSuitData]);
                 if (error) throw error;
             }
 
-            // 🔥 YENİ: Dava Tarafları Senkronizasyonu (Eskileri sil, yenileri yaz)
+            // Dava Tarafları Senkronizasyonu
             if (suitParties && Array.isArray(suitParties)) {
-                // Önce bu davaya ait eski tüm tarafları sil
                 const { error: partiesDeleteError } = await supabase.from('suit_parties').delete().eq('suit_id', currentSuitId);
                 if (partiesDeleteError) throw partiesDeleteError;
 
-                // Sonra güncel listeyi yaz
                 if (suitParties.length > 0) {
                     const partyInserts = suitParties.map(p => ({
                         suit_id: currentSuitId,
-                        role: p.role, // 'davaci' veya 'davali'
+                        role: p.role,
                         person_id: p.id && !String(p.id).startsWith('free_text') ? p.id : null,
                         free_text_name: p.name || null
                     }));
-                    
+
                     const { error: partyError } = await supabase.from('suit_parties').insert(partyInserts);
                     if (partyError) throw partyError;
                 }
@@ -162,15 +158,13 @@ export class TaskUpdateDataManager {
         }
     }
 
-    // Dava portfoyundeki mevcut alanlari is duzenleme ekranindan yeniden YAZMA.
-    // Yalniz dava acilisinda hala bos olan alanlar tamamlanir; mevcut
-    // suit_parties kayitlari silinmez veya yeniden eklenmez.
+    // Dava portföyündeki mevcut alanları iş düzenleme ekranından ezmeden yalnız eksik alanları tamamlar
     async completeExistingSuitFields(taskId, suitPayload) {
         try {
             const existing = await this.getSuitByTaskId(taskId);
             if (!existing?.id) throw new Error('Var olan dava dosyası tekrar okunamadı.');
             const changes = {};
-            for (const field of ['court_name', 'file_no', 'opening_date', 'client_id']) {
+            for (const field of ['court_name', 'file_no', 'opening_date', 'client_id', 'client_role', 'opposing_party', 'suit_type', 'title']) {
                 if (!existing[field] && suitPayload[field]) changes[field] = suitPayload[field];
             }
             if (Object.keys(changes).length) {
@@ -196,6 +190,71 @@ export class TaskUpdateDataManager {
         } catch (error) {
             console.error('Eksik dava açılış alanları kaydedilemedi:', error);
             return { success: false, error: error.message || String(error) };
+        }
+    }
+
+    // Dava portföy kaydı (suits) altında İlk Derece Ana İşleminin (parent transaction: 49 / 54)
+    // ve açılış dilekçesi belgesinin varlığını garanti eder (sonraki evrak indekslemeleri için zorunludur).
+    async ensureSuitOpeningParentTransaction({ suitId, taskId, transactionTypeId, description, openingDateIso, userId = null, document = null }) {
+        if (!suitId || !transactionTypeId) return { success: false, error: 'Eksik dava veya işlem tipi.' };
+        try {
+            const { data: existingParent, error: checkErr } = await supabase
+                .from('transactions')
+                .select('id')
+                .eq('ip_record_id', String(suitId))
+                .eq('transaction_hierarchy', 'parent')
+                .in('transaction_type_id', ['49', '54', '55', '56', '57', '58'])
+                .order('created_at', { ascending: true })
+                .limit(1)
+                .maybeSingle();
+
+            if (checkErr) throw checkErr;
+
+            let parentTxId = existingParent?.id ? String(existingParent.id) : null;
+
+            if (!parentTxId) {
+                parentTxId = crypto.randomUUID();
+                const { error: insErr } = await supabase.from('transactions').insert([{
+                    id: parentTxId,
+                    ip_record_id: String(suitId),
+                    task_id: taskId ? String(taskId) : null,
+                    transaction_type_id: String(transactionTypeId),
+                    transaction_hierarchy: 'parent',
+                    parent_id: null,
+                    description: description || 'Dava Açılışı',
+                    user_id: userId || null,
+                    transaction_date: openingDateIso || new Date().toISOString(),
+                    suit_context: {
+                        stage: 'first_instance',
+                        stage_initiator: 'client',
+                        origin_task_id: taskId ? String(taskId) : null
+                    }
+                }]);
+                if (insErr) throw insErr;
+            }
+
+            if (document?.url && parentTxId) {
+                const { data: existingTxDoc } = await supabase
+                    .from('transaction_documents')
+                    .select('id')
+                    .eq('transaction_id', parentTxId)
+                    .eq('document_url', document.url)
+                    .limit(1);
+
+                if (!existingTxDoc?.length) {
+                    await supabase.from('transaction_documents').insert([{
+                        transaction_id: parentTxId,
+                        document_name: document.name || 'Dava_Dilekcesi.pdf',
+                        document_url: document.url,
+                        document_type: 'dava_dilekcesi'
+                    }]);
+                }
+            }
+
+            return { success: true, transactionId: parentTxId };
+        } catch (error) {
+            console.error('Dava parent transaction oluşturma hatası:', error);
+            return { success: false, error: error.message };
         }
     }
 

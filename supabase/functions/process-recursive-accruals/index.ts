@@ -182,17 +182,31 @@ serve(async (req) => {
             const { error: itemsErr } = await supabase.from('accrual_items').insert(itemsToInsert);
             if (itemsErr) console.error(`Kalemler yazılamadı (Tahakkuk ID: ${newAccrualId}):`, itemsErr);
 
-            // 5. Bir sonraki tarihi hesapla (Tarih İlerletme Aşaması)
-            const nextDate = new Date(t.next_trigger_date);
-            if (t.period === 'monthly') nextDate.setMonth(nextDate.getMonth() + 1);
-            else if (t.period === 'quarterly') nextDate.setMonth(nextDate.getMonth() + 3);
-            else if (t.period === 'biannually') nextDate.setMonth(nextDate.getMonth() + 6);
-            else if (t.period === 'annually') nextDate.setFullYear(nextDate.getFullYear() + 1);
+            // 5. Bir sonraki tarihi hesapla (Ay sonu taşması olmadan mevcut next_trigger_date üzerinden periyot kadar ilerlet)
+            const advanceTriggerDate = (isoDateStr: string, period: string): string => {
+                const [y, m, d] = String(isoDateStr).split('-').map(Number);
+                let addMonths = 1;
+                if (period === 'quarterly') addMonths = 3;
+                else if (period === 'biannually') addMonths = 6;
+                else if (period === 'annually') addMonths = 12;
+
+                const totalMonths = (y * 12 + (m - 1)) + addMonths;
+                const targetYear = Math.floor(totalMonths / 12);
+                const targetMonthIndex = totalMonths % 12; // 0..11
+                const maxDayInTargetMonth = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+                const clampedDay = Math.min(d, maxDayInTargetMonth);
+
+                const pad = (n: number) => String(n).padStart(2, '0');
+                return `${targetYear}-${pad(targetMonthIndex + 1)}-${pad(clampedDay)}`;
+            };
+
+            const nextTriggerIso = advanceTriggerDate(t.next_trigger_date, t.period);
 
             // 6. Şablonun tarihlerini veri tabanında güncelle
             await supabase.from('accruals_recursive').update({
-                next_trigger_date: nextDate.toISOString().split('T')[0],
-                last_trigger_date: today
+                next_trigger_date: nextTriggerIso,
+                last_trigger_date: today,
+                updated_at: new Date().toISOString()
             }).eq('id', t.id);
 
             processedCount++;

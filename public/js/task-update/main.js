@@ -21,7 +21,7 @@ import saveAs from 'https://cdn.jsdelivr.net/npm/file-saver@2.0.5/+esm';
 // 49: YİDK iptal dava açılışı; diğerleri mevcut dava dosyasındaki work görevleri.
 const PETITION_REVIEW_SOURCE_TYPES = new Set([
     '1', '7', '19', '20', '37', '38', '39',
-    '49', '61', '62', '63', '64', '65', '91', '93', '94', '96', '97'
+    '49', '54', '61', '62', '63', '64', '65', '91', '93', '94', '96', '97'
 ]);
 const PETITION_REVIEW_TASK_TYPE = '83';
 
@@ -60,6 +60,19 @@ class TaskUpdateController {
         this.existingYidkSuit = null;
         this.oppositionWorkspaceManager = null;
         this.petitionReviewBusy = false;
+        this.isTriggeredYidkOpening = false;
+    }
+
+    normalizeSuitOpeningIsoDate(raw) {
+        const s = String(raw || '').trim();
+        if (!s) return new Date().toISOString();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s}T12:00:00.000Z`;
+        const parts = s.split(/[./]/);
+        if (parts.length === 3 && parts[2]?.length === 4) {
+            return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}T12:00:00.000Z`;
+        }
+        const parsed = new Date(s);
+        return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
     }
 
     async init() {
@@ -329,24 +342,40 @@ class TaskUpdateController {
         
         // --- PORTFÖY (MARKA) VARLIĞI VE DAVA KARTI (TİP 49) ÇİZİMİ ---
 
-        const existingYidkSuit = typeStr === '49'
+        let isLinkedDirectlyToSuitTable = false;
+        if (typeStr === '54' && this.selectedIpRecordId) {
+            const { data: directSuitRow } = await supabase
+                .from('suits')
+                .select('id, task_id')
+                .eq('id', String(this.selectedIpRecordId))
+                .maybeSingle();
+            // Create-Task'tan açılmış 54 işlerinde task.ip_record_id doğrudan suit.id'dir -> litigation-task-update.js yönetir.
+            // Marka kararından tetiklenmiş 54 işlerinde ise task.ip_record_id marka ID'sidir -> YİDK açılış formu yönetir.
+            if (directSuitRow?.id) {
+                isLinkedDirectlyToSuitTable = true;
+            }
+        }
+
+        this.isTriggeredYidkOpening = (typeStr === '49') || (typeStr === '54' && !isLinkedDirectlyToSuitTable);
+
+        const existingYidkSuit = this.isTriggeredYidkOpening
             ? await this.dataManager.getSuitByTaskId(this.taskId)
             : null;
-        // 49 / YİDK davası: eksik dava açılış bilgileri de taslak olarak saklanır.
+        // 49 / 54 YİDK davası: eksik dava açılış bilgileri de taslak olarak saklanır.
         // Tamamlanmış suits kaydı varsa onu, yoksa tasks.details taslağını kullan.
         this.existingYidkSuit = existingYidkSuit || null;
         this.suitPartyLocks = {
             plaintif: !!existingYidkSuit?.suit_parties?.some(p => p.role === 'davaci'),
             defendant: !!existingYidkSuit?.suit_parties?.some(p => p.role === 'davali')
         };
-        const yidkDraft = typeStr === '49' ? this.getTaskDetails().yidk_opening_draft : null;
+        const yidkDraft = this.isTriggeredYidkOpening ? this.getTaskDetails().yidk_opening_draft : null;
         const yidkOpening = (existingYidkSuit && { ...existingYidkSuit, __isPersistedSuit: true }) || (yidkDraft && {
             court_name: yidkDraft.court_name,
             file_no: yidkDraft.file_no,
             opening_date: yidkDraft.opening_date,
             suit_parties: yidkDraft.suit_parties || []
         });
-        if (typeStr === '49') {
+        if (this.isTriggeredYidkOpening) {
             const parties = yidkOpening?.suit_parties || [];
             const toParty = p => ({
                 id: p.person_id || 'free_text_' + crypto.randomUUID(),
@@ -355,6 +384,14 @@ class TaskUpdateController {
             });
             this.suitParties.plaintifs = parties.filter(p => p.role === 'davaci').map(toParty);
             this.suitParties.defendants = parties.filter(p => p.role === 'davali').map(toParty);
+
+            // Taslak veya kayıtlı davacı henüz girilmemişse görev sahibini (müvekkili) varsayılan Davacı olarak hazır getir
+            if (this.suitParties.plaintifs.length === 0 && this.selectedPersonId) {
+                const ownerPerson = this.masterData.persons.find(p => String(p.id) === String(this.selectedPersonId));
+                if (ownerPerson) {
+                    this.suitParties.plaintifs = [{ id: String(ownerPerson.id), name: ownerPerson.name }];
+                }
+            }
         }
 
         const isLockedTask = ['2', '87'].includes(typeStr);
@@ -364,11 +401,12 @@ class TaskUpdateController {
             ? this.masterData.ipRecords.find(r => String(r.id) === String(sourceIpId))
             : null;
 
-        if (this.selectedIpRecordId) {
-            let rec = this.masterData.ipRecords.find(r => String(r.id) === String(this.selectedIpRecordId));
+        const subjectLookupId = existingYidkSuit?.ip_record_id || this.selectedIpRecordId;
+        if (subjectLookupId) {
+            let rec = this.masterData.ipRecords.find(r => String(r.id) === String(subjectLookupId));
             if (!rec) {
                 rec = { 
-                    id: this.selectedIpRecordId, 
+                    id: subjectLookupId, 
                     title: this.taskData.iprecordTitle || this.taskData.relatedIpRecordTitle || 'Kayıtlı Olmayan Varlık', 
                     applicationNumber: this.taskData.iprecordApplicationNo,
                     brandImageUrl: this.taskData.brandImageUrl || '',
@@ -379,14 +417,14 @@ class TaskUpdateController {
             }
             this.uiManager.renderSelectedIpRecord(rec, { isLocked: isLockedTask, sourceRecord: sourceRec });
 
-            if (typeStr === '49') {
+            if (this.isTriggeredYidkOpening) {
                 this.uiManager.buildYidkSuitForm(this.taskData, rec, yidkOpening);
                 this.updateSuitPartyUI('plaintif');
                 this.updateSuitPartyUI('defendant');
             }
         } else {
             this.uiManager.renderSelectedIpRecord(null);
-            if (typeStr === '49') {
+            if (this.isTriggeredYidkOpening) {
                 this.uiManager.buildYidkSuitForm(this.taskData, null, yidkOpening);
                 this.updateSuitPartyUI('plaintif');
                 this.updateSuitPartyUI('defendant');
@@ -1020,8 +1058,8 @@ class TaskUpdateController {
         if (epatsUploadArea) epatsUploadArea.style.display = '';
         if (addAccrualBtn) addAccrualBtn.style.display = '';
 
-        // Tip 49 dava açılışı: ikinci, resmi evrak alanı mahkemeye sunulan PDF'dir.
-        if (taskType === '49') {
+        // Tip 49 / 54 YİDK dava açılışı: ikinci, resmi evrak alanı mahkemeye sunulan PDF'dir.
+        if (this.isTriggeredYidkOpening || taskType === '49') {
             const epatsCard = epatsUploadArea?.closest('.premium-card');
             const cardTitle = epatsCard?.querySelector('.card-header-custom span');
             const description = epatsCard?.querySelector('.card-body-custom > p');
@@ -1278,7 +1316,7 @@ class TaskUpdateController {
 
         // 83 / Dilekçe Kontrol taslak Word dilekçeleri üzerinden yürür.
         const sourceType = String(this.taskData?.taskType || this.taskData?.task_type_id || '');
-        const litigationPetitionTypes = new Set(['49','61','62','63','64','65','91','93','94','96','97']);
+        const litigationPetitionTypes = new Set(['49','54','61','62','63','64','65','91','93','94','96','97']);
         if (litigationPetitionTypes.has(sourceType) && newType === 'petition' && /\.pdf$/i.test(doc.name || '')) {
             if (checkboxEl) checkboxEl.checked = false;
             return showNotification('Dilekçe kontrolü için Word taslağını seçin. Mahkemeye sunulan PDF işin tamamlanması içindir.', 'warning');
@@ -1574,7 +1612,7 @@ class TaskUpdateController {
 
     async uploadEpatsDocument(file) {
         if (!file) return;
-        const isSuitOpening = String(this.taskData?.taskType || this.taskData?.task_type_id || '') === '49';
+        const isSuitOpening = this.isTriggeredYidkOpening || String(this.taskData?.taskType || this.taskData?.task_type_id || '') === '49';
         if (isSuitOpening && this.getPetitionReviewStatus() !== 'approved') {
             return showNotification('Mahkemeye sunulmuş dava açılış PDF dosyası, dilekçe kontrolü onaylandıktan sonra yüklenebilir.', 'warning');
         }
@@ -1701,7 +1739,7 @@ class TaskUpdateController {
                 statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
             }
 
-            if (taskType === '49') {
+            if (this.isTriggeredYidkOpening || taskType === '49') {
                 // YİDK iptal açılışında normal dava işleri gibi doğrudan kapatma
                 // yapılamaz: mahkeme, esas no, tarih ve taraflar zorunludur.
                 // Hepsi girilmişse mevcut saveTaskChanges() dava ana kaydını da açar.
@@ -1758,7 +1796,7 @@ class TaskUpdateController {
     
     async removeEpatsDocument() {
         if (this.epatsRemovalInProgress) return;
-        if (!confirm(String(this.taskData?.taskType || this.taskData?.task_type_id || '') === '49'
+        if (!confirm((this.isTriggeredYidkOpening || String(this.taskData?.taskType || this.taskData?.task_type_id || '') === '49')
             ? 'Mahkemeye sunulan dava dilekçesi / tevzi PDF silinecek. Emin misiniz?'
             : 'EPATS evrakı silinecek. Emin misiniz?')) return;
 
@@ -2075,7 +2113,7 @@ class TaskUpdateController {
 
         const taskTypeStr = String(this.taskData.taskType || this.taskData.task_type_id);
         const statusSelect = document.getElementById('taskStatus');
-        const isYidkSuitTask = taskTypeStr === '49';
+        const isYidkSuitTask = this.isTriggeredYidkOpening || taskTypeStr === '49';
         const ownedEpatsDoc = this.getOwnedEpatsDocument();
 
         let finalStatus = statusSelect?.value || this.taskData.status || 'open';
@@ -2214,35 +2252,53 @@ class TaskUpdateController {
             epatsDocumentNoForDB = evrakNo;
         }
 
-        if (taskTypeStr === '49' && finalStatus === 'completed') {
+        if (isYidkSuitTask && finalStatus === 'completed') {
             const courtName = document.getElementById('suitCourtName')?.value;
             const fileNo = document.getElementById('suitFileNo')?.value;
-            const openingDate = document.getElementById('suitOpeningDate')?.value;
+            const openingDateRaw = document.getElementById('suitOpeningDate')?.value;
             const plaintifs = this.suitParties.plaintifs;
             const defendants = this.suitParties.defendants;
 
-            if (!courtName || !fileNo || !openingDate || plaintifs.length === 0 || defendants.length === 0) {
+            if (!courtName || !fileNo || !openingDateRaw || plaintifs.length === 0 || defendants.length === 0) {
                 return showNotification('Lütfen Dava Açılış Bilgilerini (Mahkeme, Esas No, Dava Tarihi, Müvekkil ve Karşı Taraf) eksiksiz doldurunuz.', 'warning');
             }
             if (!ownedEpatsDoc) {
                 return showNotification('Dava Dilekçesi ve Tevzi Formu (Evrak) yüklenmesi zorunludur.', 'warning');
             }
 
+            const openingDateIso = this.normalizeSuitOpeningIsoDate(openingDateRaw);
             const formattedPlaintiffs = plaintifs.map(p => ({ ...p, role: 'davaci' }));
             const formattedDefendants = defendants.map(p => ({ ...p, role: 'davali' }));
             const combinedParties = [...formattedPlaintiffs, ...formattedDefendants];
 
+            const resolvedClientId = (!String(plaintifs[0]?.id).startsWith('free_text') ? plaintifs[0]?.id : null)
+                || this.selectedPersonId
+                || null;
+            const opposingSummary = defendants.map(d => String(d?.name || '').trim()).filter(Boolean).join(', ') || null;
+
+            const typeObj = (this.masterData.transactionTypes || []).find(t => String(t.id) === taskTypeStr);
+            const suitTypeLabel = taskTypeStr === '54'
+                ? 'YİDK Karar İptali ve Hükümsüzlük'
+                : (typeObj?.alias || typeObj?.name || 'YİDK Kararı İptali');
+            const subjectAssetId = this.existingYidkSuit?.ip_record_id || this.selectedIpRecordId || null;
+            const subjectRec = (this.masterData.ipRecords || []).find(r => String(r.id) === String(subjectAssetId));
+            const subjectTitle = subjectRec
+                ? `${suitTypeLabel} - ${subjectRec.brand_name || subjectRec.brandName || subjectRec.title || subjectRec.applicationNumber || fileNo}`
+                : `${suitTypeLabel} (${fileNo})`;
+
             const suitPayload = {
-                ip_record_id: this.selectedIpRecordId,
-                client_id: !String(plaintifs[0]?.id).startsWith('free_text') ? plaintifs[0]?.id : null,
+                ip_record_id: subjectAssetId,
+                client_id: resolvedClientId,
+                client_role: 'davaci',
+                opposing_party: opposingSummary,
                 task_id: this.taskId,
                 transaction_type_id: taskTypeStr,
-                suit_type: 'YİDK Kararı İptali',
+                suit_type: suitTypeLabel,
                 court_name: courtName,
                 file_no: fileNo,
-                title: 'YİDK Kararı İptal Davası',
+                title: subjectTitle,
                 status: 'continue',
-                opening_date: openingDate,
+                opening_date: openingDateIso,
                 suitParties: combinedParties
             };
 
@@ -2261,36 +2317,73 @@ class TaskUpdateController {
                 return showNotification('Dava dosyası açılamadı: ' + suitRes.error, 'error');
             }
 
-            if (!existingSuitComplete && !suitRes.updated) await this.dataManager.logTransaction({
-                ip_record_id: this.selectedIpRecordId,
-                task_id: this.taskId,
-                transaction_type_id: taskTypeStr,
-                description: `YİDK Kararı İptali davası açıldı. Mahkeme: ${courtName}, Esas No: ${fileNo}`,
-                user_id: (await authService.getCurrentSession())?.user?.id,
-                transaction_date: new Date().toISOString()
-            });
+            const createdSuitId = String(suitRes.data.id);
+            const currentUserId = (await authService.getCurrentSession())?.user?.id || null;
 
-            if (suitRes.data?.id) {
-                // Tekrar Kaydet / yeniden deneme aynı PDF'yi ikinci kez eklememeli.
-                const { data: existingSuitPdf, error: suitPdfCheckError } = await supabase
-                    .from('suit_documents').select('id')
-                    .eq('suit_id', String(suitRes.data.id))
-                    .eq('document_url', ownedEpatsDoc.url).limit(1);
-                if (suitPdfCheckError) {
-                    showNotification('Dava PDF kaydı kontrol edilemedi: ' + suitPdfCheckError.message, 'error');
+            // 1) Markanın kendi işlem geçmişine bilgi kaydı düş (ilk oluşturmada bir kez)
+            if (!existingSuitComplete && !suitRes.updated && subjectAssetId && String(subjectAssetId) !== createdSuitId) {
+                await this.dataManager.logTransaction({
+                    id: crypto.randomUUID(),
+                    ip_record_id: String(subjectAssetId),
+                    task_id: this.taskId,
+                    transaction_type_id: taskTypeStr,
+                    transaction_hierarchy: 'parent',
+                    description: `${suitTypeLabel} davası açıldı. Mahkeme: ${courtName}, Esas No: ${fileNo}`,
+                    user_id: currentUserId,
+                    transaction_date: openingDateIso
+                });
+            }
+
+            // 2) KRİTİK: Dava portföy kaydı (suits.id) altında İlk Derece Parent Transaction'ı (49 / 54) garanti et!
+            // Böylece Dava Portföyü akordeonu ve gelecekteki tüm gelen evrak (71, 72, 76 vb.) indekslemeleri doğrudan çalışır.
+            const parentTxRes = await this.dataManager.ensureSuitOpeningParentTransaction({
+                suitId: createdSuitId,
+                taskId: this.taskId,
+                transactionTypeId: taskTypeStr,
+                description: `${suitTypeLabel} davası açıldı. Mahkeme: ${courtName}, Esas No: ${fileNo}`,
+                openingDateIso,
+                userId: currentUserId,
+                document: { name: ownedEpatsDoc.name, url: ownedEpatsDoc.url }
+            });
+            if (!parentTxRes.success) {
+                return showNotification('Dava ana aşama işlemi oluşturulamadı: ' + parentTxRes.error, 'error');
+            }
+
+            // 3) Dava belgelerine (suit_documents) resmi dava dilekçesi PDF'ini bağla
+            const { data: existingSuitPdf, error: suitPdfCheckError } = await supabase
+                .from('suit_documents').select('id')
+                .eq('suit_id', createdSuitId)
+                .eq('document_url', ownedEpatsDoc.url).limit(1);
+            if (suitPdfCheckError) {
+                showNotification('Dava PDF kaydı kontrol edilemedi: ' + suitPdfCheckError.message, 'error');
+                return false;
+            }
+            if (!existingSuitPdf?.length) {
+                const { error: suitPdfError } = await supabase.from('suit_documents').insert({
+                    suit_id: createdSuitId,
+                    document_name: ownedEpatsDoc.name,
+                    document_url: ownedEpatsDoc.url,
+                    document_type: 'dava_dilekcesi'
+                });
+                if (suitPdfError) {
+                    showNotification('Dava PDF kaydı tamamlanamadı: ' + suitPdfError.message, 'error');
                     return false;
                 }
-                if (!existingSuitPdf?.length) {
-                    const { error: suitPdfError } = await supabase.from('suit_documents').insert({
-                        suit_id: suitRes.data.id,
+            }
+
+            // 4) İş tipi 54 ise mail gönderim servisi (process-mail-notification) 'court_filed_pdf' aradığı için uyumluluk kaydını ekle
+            if (taskTypeStr !== '49') {
+                const { data: existingCourtDoc } = await supabase
+                    .from('task_documents').select('id')
+                    .eq('task_id', String(this.taskId))
+                    .eq('document_type', 'court_filed_pdf').limit(1);
+                if (!existingCourtDoc?.length) {
+                    await supabase.from('task_documents').insert({
+                        task_id: String(this.taskId),
                         document_name: ownedEpatsDoc.name,
                         document_url: ownedEpatsDoc.url,
-                        document_type: 'dava_dilekcesi'
+                        document_type: 'court_filed_pdf'
                     });
-                    if (suitPdfError) {
-                        showNotification('Dava PDF kaydı tamamlanamadı: ' + suitPdfError.message, 'error');
-                        return false;
-                    }
                 }
             }
         }

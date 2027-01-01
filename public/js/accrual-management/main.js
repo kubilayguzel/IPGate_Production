@@ -1827,9 +1827,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                             // --- TEKRARLAYAN TAHAKKUK KAYDETME ---
                             const period = newAccrualData.period;
                             const startDate = newAccrualData.startDate;
+                            const nextTriggerDate = this.editingRecursiveId
+                                ? (newAccrualData.nextTriggerDate || startDate)
+                                : startDate;
                             
                             if (!period || !startDate) {
                                 showNotification('Lütfen periyot ve başlama tarihini seçin.', 'error');
+                                this.uiManager.toggleLoading(false); return;
+                            }
+                            if (this.editingRecursiveId && !nextTriggerDate) {
+                                showNotification('Lütfen sonraki düzenlenme tarihini seçin.', 'error');
                                 this.uiManager.toggleLoading(false); return;
                             }
 
@@ -1855,6 +1862,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 currency: finalCurrency,
                                 period: period,
                                 startDate: startDate,
+                                nextTriggerDate: nextTriggerDate,
                                 description: newAccrualData.description,
                                 items: newAccrualData.items, // 🔥 Tam kalem detaylarını (KDV, miktar, net fiyat) kaydet
                                 singleItemInvoice: newAccrualData.singleItemInvoice,
@@ -2009,6 +2017,80 @@ document.addEventListener('DOMContentLoaded', async () => {
                 this.uiManager.recursiveTableBody.addEventListener('click', async (e) => {
                     const deleteBtn = e.target.closest('.delete-recursive-btn');
                     const editBtn = e.target.closest('.edit-recursive-btn');
+                    const dateBtn = e.target.closest('.change-recursive-date-btn');
+
+                    if (dateBtn) {
+                        const id = dateBtn.dataset.id;
+                        const currentNext = (dateBtn.dataset.nextDate || '').slice(0, 10) || new Date().toISOString().split('T')[0];
+                        const currentPeriod = dateBtn.dataset.period || 'monthly';
+
+                        if (window.Swal) {
+                            const { value: formValues } = await window.Swal.fire({
+                                title: 'Sonraki Düzenlenme Tarihini Değiştir',
+                                html: `
+                                    <div class="text-left mt-2">
+                                        <label class="font-weight-bold small text-dark mb-1">Yeni Sonraki Düzenlenme Tarihi</label>
+                                        <input type="date" id="swalRecNextDate" class="form-control mb-3" value="${currentNext}">
+                                        <label class="font-weight-bold small text-dark mb-1">Tekrarlama Periyodu</label>
+                                        <select id="swalRecPeriod" class="form-control">
+                                            <option value="monthly" ${currentPeriod === 'monthly' ? 'selected' : ''}>Aylık</option>
+                                            <option value="quarterly" ${currentPeriod === 'quarterly' ? 'selected' : ''}>3 Aylık</option>
+                                            <option value="biannually" ${currentPeriod === 'biannually' ? 'selected' : ''}>6 Aylık</option>
+                                            <option value="annually" ${currentPeriod === 'annually' ? 'selected' : ''}>Yıllık</option>
+                                        </select>
+                                        <small class="text-muted d-block mt-2">
+                                            <i class="fas fa-info-circle mr-1 text-primary"></i>
+                                            Bundan sonraki tüm otomatik tahakkuklar seçtiğiniz bu yeni tarihten itibaren belirlenen periyoda göre oluşturulacaktır.
+                                        </small>
+                                    </div>
+                                `,
+                                focusConfirm: false,
+                                showCancelButton: true,
+                                confirmButtonText: 'Kaydet',
+                                cancelButtonText: 'İptal',
+                                confirmButtonColor: '#1e3c72',
+                                preConfirm: () => {
+                                    const nextTriggerDate = document.getElementById('swalRecNextDate')?.value;
+                                    const period = document.getElementById('swalRecPeriod')?.value;
+                                    if (!nextTriggerDate) {
+                                        window.Swal.showValidationMessage('Lütfen geçerli bir tarih seçin.');
+                                        return false;
+                                    }
+                                    return { nextTriggerDate, period };
+                                }
+                            });
+
+                            if (formValues) {
+                                this.uiManager.toggleLoading(true);
+                                try {
+                                    const upd = await this.dataManager.updateRecursiveSchedule(id, formValues);
+                                    if (!upd.success) throw new Error(upd.error);
+                                    showNotification('Sonraki düzenlenme tarihi ve periyot zinciri güncellendi!', 'success');
+                                    await this.loadRecursiveData();
+                                } catch (err) {
+                                    showNotification('Tarih güncellenemedi: ' + err.message, 'error');
+                                } finally {
+                                    this.uiManager.toggleLoading(false);
+                                }
+                            }
+                        } else {
+                            const nextTriggerDate = prompt('Yeni Sonraki Düzenlenme Tarihi (YYYY-AA-GG):', currentNext);
+                            if (nextTriggerDate) {
+                                this.uiManager.toggleLoading(true);
+                                try {
+                                    const upd = await this.dataManager.updateRecursiveSchedule(id, { nextTriggerDate });
+                                    if (!upd.success) throw new Error(upd.error);
+                                    showNotification('Sonraki düzenlenme tarihi güncellendi!', 'success');
+                                    await this.loadRecursiveData();
+                                } catch (err) {
+                                    showNotification('Tarih güncellenemedi: ' + err.message, 'error');
+                                } finally {
+                                    this.uiManager.toggleLoading(false);
+                                }
+                            }
+                        }
+                        return;
+                    }
 
                     if (deleteBtn) {
                         if (!confirm('Bu abonelik/tekrarlayan tahakkuk şablonunu silmek istediğinize emin misiniz?')) return;
@@ -2035,9 +2117,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const person = this.dataManager.allPersons.find(p => p.id === record.person_id);
                             
                             const formData = {
+                                isEditingRecursive: true,
                                 structure: 'recursive',
                                 period: record.period,
                                 startDate: record.start_date,
+                                nextTriggerDate: record.next_trigger_date || record.start_date,
+                                subject: record.description || `${person ? person.name + ' - ' : ''}${record.type || 'Periyodik Tahakkuk'}`,
                                 type: record.type,
                                 department: record.department || 'EVREKA', // 🔥 DB'den bölümü al
                                 description: record.description,

@@ -1441,7 +1441,14 @@ export class AccrualUIManager {
                     <td><span class="badge badge-info">${periodMap[a.period] || a.period}</span></td>
                     <td class="font-weight-bold text-success">${this._formatMoney(a.amount, a.currency)}</td>
                     <td>${a.start_date ? new Date(a.start_date).toLocaleDateString('tr-TR') : '-'}</td>
-                    <td><span class="text-primary font-weight-bold">${a.next_trigger_date ? new Date(a.next_trigger_date).toLocaleDateString('tr-TR') : '-'}</span></td>
+                    <td>
+                        <div class="d-inline-flex align-items-center" style="gap: 6px;">
+                            <span class="text-primary font-weight-bold">${a.next_trigger_date ? new Date(a.next_trigger_date).toLocaleDateString('tr-TR') : '-'}</span>
+                            <button type="button" class="btn btn-xs btn-light text-primary border change-recursive-date-btn" data-id="${a.id}" data-next-date="${a.next_trigger_date || ''}" data-period="${a.period || 'monthly'}" title="Sonraki Düzenlenme Tarihini Değiştir" style="padding: 2px 6px; line-height: 1.1;">
+                                <i class="fas fa-calendar-alt" style="pointer-events: none;"></i>
+                            </button>
+                        </div>
+                    </td>
                     <td>${statusBadge}</td>
                     <td class="text-center">
                         <div class="dropdown">
@@ -1450,6 +1457,9 @@ export class AccrualUIManager {
                             </button>
                             <div class="dropdown-menu dropdown-menu-right shadow-sm border-0 p-2" style="min-width: auto;">
                                 <div class="d-flex justify-content-center align-items-center" style="gap: 5px;">
+                                    <button class="btn btn-sm btn-light text-primary change-recursive-date-btn" data-id="${a.id}" data-next-date="${a.next_trigger_date || ''}" data-period="${a.period || 'monthly'}" title="Sonraki Düzenlenme Tarihini Değiştir">
+                                        <i class="fas fa-calendar-alt" style="pointer-events: none;"></i>
+                                    </button>
                                     <button class="btn btn-sm btn-light text-warning edit-recursive-btn" data-id="${a.id}" title="Düzenle">
                                         <i class="fas fa-edit" style="pointer-events: none;"></i>
                                     </button>

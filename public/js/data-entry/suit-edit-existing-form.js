@@ -7,7 +7,7 @@
  *
  * Sürüm 2026-11-04. Çoklu müvekkiller public.sync_suit_clients ile kaydedilir.
  */
-import { supabase, waitForAuthUser } from '../../supabase-config.js';
+import { supabase, waitForAuthUser, taskService, storageService, authService } from '../../supabase-config.js';
 
 const suitId = new URLSearchParams(location.search).get('editSuit');
 if (suitId) {
@@ -376,9 +376,607 @@ if (suitId) {
         const containers = [$('plaintiffsContainer'), $('defendantsContainer')].filter(Boolean);
         partyObserver = new MutationObserver(() => refreshPrimaryOptions());
         for (const container of containers) partyObserver.observe(container, { childList: true });
+        await loadAndRenderSuitFinancials();
         hydrated = true;
         inform('Mevcut dava bilgileri yüklendi. Dava numarası, mahkeme, açıklama, taraflar ve birincil müvekkil bu formdan düzenlenebilir. İlgili işlemler, görevler ve belgeler korunur.');
     }
+    // =========================================================================
+    // DAVA DOSYASI FİNANSAL HAREKETLER (SALT-OKUNUR TAHAKKUKLAR) &
+    // MASRAF / TAHAKKUK İŞİ TETİKLEME MODÜLÜ
+    // =========================================================================
+    const EXPENSE_CATEGORIES = [
+        'Bilirkişi Ücreti / Ek Rapor Ücreti',
+        'Teminat Masrafı',
+        'Gider Avansı / Delil Avansı',
+        'Keşif Harcı ve Masrafı',
+        'Harç / Tamamlama Harcı',
+        'Vekalet / Hizmet Ücreti',
+        'Diğer Masraf'
+    ];
+
+    function escHtml(val) {
+        return String(val ?? '').replace(/[&<>"']/g, m => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+        }[m]));
+    }
+
+    function parseJsonSafe(raw) {
+        if (!raw) return {};
+        if (typeof raw === 'object' && !Array.isArray(raw)) return raw;
+        if (typeof raw === 'string') {
+            try {
+                const p = JSON.parse(raw);
+                return (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
+            } catch (_) { return {}; }
+        }
+        return {};
+    }
+
+    function formatAccrualMoney(amountData) {
+        if (!amountData) return '0 TRY';
+        const fmt = (n, curr) => `${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(n) || 0)} ${curr || 'TRY'}`;
+        if (Array.isArray(amountData)) {
+            if (!amountData.length) return '0 TRY';
+            return amountData.map(x => fmt(x.amount, x.currency)).join(' + ');
+        }
+        if (typeof amountData === 'object') {
+            return fmt(amountData.amount, amountData.currency);
+        }
+        return fmt(amountData, 'TRY');
+    }
+
+    function getStoragePathFromUrl(url) {
+        if (!url) return null;
+        const marker = '/documents/';
+        const idx = String(url).indexOf(marker);
+        if (idx === -1) return null;
+        try {
+            return decodeURIComponent(String(url).slice(idx + marker.length).split('?')[0]);
+        } catch (_) {
+            return String(url).slice(idx + marker.length).split('?')[0];
+        }
+    }
+
+    function ensureSuitFinancialSection() {
+        if ($('ipgateSuitFinancialCard')) return;
+        const footer = document.querySelector('.premium-footer-actions');
+        if (!footer) return;
+
+        const section = document.createElement('div');
+        section.id = 'ipgateSuitFinancialCard';
+        section.className = 'form-section mt-4';
+        section.style.borderLeft = '5px solid #16a34a';
+
+        const optionsHtml = EXPENSE_CATEGORIES
+            .map(cat => `<option value="${escHtml(cat)}">${escHtml(cat)}</option>`)
+            .join('');
+
+        section.innerHTML = `
+            <div class="d-flex justify-content-between align-items-center flex-wrap mb-3 pb-2" style="border-bottom: 2px solid #f1f5f9; gap: 10px;">
+                <h3 class="section-title mb-0 border-0 pb-0" style="color: #166534;">
+                    <span><i class="fas fa-file-invoice-dollar mr-2 text-success"></i> Finansal Hareketler &amp; Masraf / Tahakkuk Talepleri</span>
+                </h3>
+                <button type="button" id="btnToggleSuitExpenseTrigger" class="btn btn-sm btn-success rounded-pill px-3 font-weight-bold shadow-sm">
+                    <i class="fas fa-plus mr-1"></i> Masraf / Tahakkuk İşi Oluştur
+                </button>
+            </div>
+
+            <div class="card-body-custom pt-1">
+                <div id="suitExpenseTriggerFormBox" class="p-3 mb-4 rounded border bg-light shadow-sm" style="display: none;">
+                    <h6 class="font-weight-bold text-dark mb-3">
+                        <i class="fas fa-coins text-warning mr-2"></i>Yeni Masraf / Tahakkuk İşi Tetikle
+                    </h6>
+                    <div class="row">
+                        <div class="col-md-5 mb-3">
+                            <label class="small font-weight-bold text-dark mb-1" for="suitExpenseTypeSelect">Masraf / İşlem Türü <span class="text-danger">*</span></label>
+                            <select id="suitExpenseTypeSelect" class="form-control">
+                                ${optionsHtml}
+                            </select>
+                        </div>
+                        <div class="col-md-7 mb-3">
+                            <label class="small font-weight-bold text-dark mb-1" for="suitExpenseDocInput">Dayanak Evrak / Ara Karar / Makbuz (Opsiyonel)</label>
+                            <input type="file" id="suitExpenseDocInput" class="form-control-file border rounded p-1 bg-white w-100" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+                            <small class="text-muted">Tensip zaptı, ara karar veya harç/masraf makbuzunu eklerseniz muhasebe ekranında doğrudan görünür.</small>
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label class="small font-weight-bold text-dark mb-1" for="suitExpenseNoteInput">Tutar ve Açıklama Notu <span class="text-muted font-weight-normal">(Muhasebeye İletilir)</span></label>
+                            <textarea id="suitExpenseNoteInput" class="form-control" rows="2" placeholder="Örn: Tensip zaptı gereği 15.000 TL bilirkişi ücreti (2 hafta kesin süre)..."></textarea>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end" style="gap: 8px;">
+                        <button type="button" id="btnCancelSuitExpenseTrigger" class="btn btn-sm btn-secondary px-3">Vazgeç</button>
+                        <button type="button" id="btnSubmitSuitExpenseTrigger" class="btn btn-sm btn-success px-4 font-weight-bold">
+                            <i class="fas fa-paper-plane mr-1"></i> Tahakkuk İşi Oluştur (Açık)
+                        </button>
+                    </div>
+                </div>
+
+                <div id="suitFinancialNotice" class="mb-3" style="display: none;"></div>
+
+                <div class="mb-4">
+                    <div class="small font-weight-bold text-uppercase text-muted mb-2">
+                        <i class="fas fa-clock mr-1 text-warning"></i> Açık / Bekleyen Tahakkuk İşleri (53)
+                    </div>
+                    <div id="suitPendingAccrualTasksContainer">
+                        <div class="text-muted small p-2">Yükleniyor...</div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="small font-weight-bold text-uppercase text-muted mb-2">
+                        <i class="fas fa-receipt mr-1 text-success"></i> Oluşmuş Tahakkuklar (Salt-Okunur)
+                    </div>
+                    <div id="suitCreatedAccrualsContainer">
+                        <div class="text-muted small p-2">Yükleniyor...</div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        footer.insertAdjacentElement('beforebegin', section);
+
+        $('btnToggleSuitExpenseTrigger')?.addEventListener('click', () => {
+            const box = $('suitExpenseTriggerFormBox');
+            if (!box) return;
+            const willOpen = box.style.display === 'none';
+            box.style.display = willOpen ? 'block' : 'none';
+        });
+
+        $('btnCancelSuitExpenseTrigger')?.addEventListener('click', () => {
+            const box = $('suitExpenseTriggerFormBox');
+            if (box) box.style.display = 'none';
+            if ($('suitExpenseNoteInput')) $('suitExpenseNoteInput').value = '';
+            if ($('suitExpenseDocInput')) $('suitExpenseDocInput').value = '';
+        });
+
+        $('btnSubmitSuitExpenseTrigger')?.addEventListener('click', () => {
+            void handleCreateSuitExpenseTask();
+        });
+
+        $('suitPendingAccrualTasksContainer')?.addEventListener('click', (ev) => {
+            const delBtn = ev.target.closest('.btn-delete-suit-accrual-task');
+            if (delBtn) {
+                ev.preventDefault();
+                const tId = delBtn.dataset.taskId;
+                if (tId) void handleDeleteSuitExpenseTask(tId, delBtn);
+            }
+        });
+    }
+
+    function showFinancialNotice(msg, kind = 'info') {
+        const el = $('suitFinancialNotice');
+        if (!el) return;
+        const cls = kind === 'error' ? 'alert-danger' : kind === 'success' ? 'alert-success' : 'alert-info';
+        el.className = `alert ${cls} small py-2 px-3 mb-3`;
+        el.textContent = msg;
+        el.style.display = 'block';
+    }
+
+    async function loadAndRenderSuitFinancials() {
+        ensureSuitFinancialSection();
+        const tasksBox = $('suitPendingAccrualTasksContainer');
+        const accrualsBox = $('suitCreatedAccrualsContainer');
+        if (!tasksBox || !accrualsBox) return;
+
+        try {
+            // 1. Bu davaya doğrudan bağlı görevleri (tasks.ip_record_id = suitId) ve varsa davayı doğuran açılış görevini (originalSuit.task_id) bul
+            const directTasksQuery = supabase
+                .from('tasks')
+                .select('id, title, task_type_id, status, priority, assigned_to, created_at, details, task_documents(id, document_name, document_url, document_type)')
+                .eq('ip_record_id', String(suitId))
+                .order('created_at', { ascending: false });
+
+            const openingTaskId = originalSuit?.task_id ? String(originalSuit.task_id) : null;
+            const openingTaskQuery = openingTaskId
+                ? supabase
+                    .from('tasks')
+                    .select('id, title, task_type_id, status, priority, assigned_to, created_at, details, task_documents(id, document_name, document_url, document_type)')
+                    .eq('id', openingTaskId)
+                    .maybeSingle()
+                : Promise.resolve({ data: null });
+
+            const [directRes, openingRes] = await Promise.all([directTasksQuery, openingTaskQuery]);
+            if (directRes.error) throw directRes.error;
+
+            const taskMap = new Map();
+            (directRes.data || []).forEach(t => taskMap.set(String(t.id), t));
+            if (openingRes?.data?.id) {
+                taskMap.set(String(openingRes.data.id), openingRes.data);
+            }
+
+            // 2. Bu görevlerden herhangi birini parent_task_id olarak referans alan 53 (Tahakkuk) işlerini de yakala (örn. YİDK 49 açılışının 53 işi)
+            const baseTaskIds = [...taskMap.keys()];
+            if (baseTaskIds.length > 0) {
+                const { data: child53Rows } = await supabase
+                    .from('tasks')
+                    .select('id, title, task_type_id, status, priority, assigned_to, created_at, details, task_documents(id, document_name, document_url, document_type)')
+                    .eq('task_type_id', '53')
+                    .in('details->>parent_task_id', baseTaskIds);
+
+                (child53Rows || []).forEach(t => taskMap.set(String(t.id), t));
+            }
+
+            const allSuitTaskIds = [...taskMap.keys()];
+
+            // 3. Bu görev ailesine bağlı gerçek tahakkukları (accruals) çek
+            let accruals = [];
+            if (allSuitTaskIds.length > 0) {
+                const { data: accRows, error: accErr } = await supabase
+                    .from('accruals')
+                    .select('*, accrual_items(*), accrual_documents(*)')
+                    .in('task_id', allSuitTaskIds)
+                    .order('created_at', { ascending: false });
+                if (accErr) throw accErr;
+                accruals = accRows || [];
+            }
+
+            // Müvekkil/Fatura tarafı isimlerini çöz
+            const partyIds = [...new Set(
+                accruals.flatMap(a => [a.tp_invoice_party_id, a.service_invoice_party_id]).filter(Boolean).map(String)
+            )];
+            const missingPartyIds = partyIds.filter(id => !personNames.has(id));
+            if (missingPartyIds.length > 0) {
+                const { data: pRows } = await supabase.from('persons').select('id, name').in('id', missingPartyIds);
+                (pRows || []).forEach(p => personNames.set(String(p.id), p.name || String(p.id)));
+            }
+
+            const taskIdsWithAccrual = new Set(accruals.map(a => String(a.task_id || '')).filter(Boolean));
+            const referencedAccrualIds = new Set(accruals.map(a => String(a.id)));
+
+            // 4. Henüz tamamlanmamış / iptal edilmemiş 53 tahakkuk görevlerini ayır
+            const active53Tasks = [...taskMap.values()]
+                .filter(t => String(t.task_type_id) === '53' && !['completed', 'cancelled', 'client_approval_closed', 'client_no_response_closed'].includes(String(t.status || '')))
+                .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+            if (active53Tasks.length === 0) {
+                tasksBox.innerHTML = `<div class="text-center p-3 text-muted border rounded bg-light small"><i class="fas fa-check-circle mr-1 text-secondary"></i>Açık veya bekleyen tahakkuk oluşturma işi bulunmuyor.</div>`;
+            } else {
+                tasksBox.innerHTML = active53Tasks.map(t => {
+                    const d = parseJsonSafe(t.details);
+                    const isSuitEditTriggered = d.source === 'suit_edit_manual_accrual';
+                    const hasDraft = Boolean(d.draft_accrual);
+                    const hasTargetAcc = Boolean(d.target_accrual_id && referencedAccrualIds.has(String(d.target_accrual_id))) || taskIdsWithAccrual.has(String(t.id));
+                    const canDelete = isSuitEditTriggered && !hasDraft && !hasTargetAcc && ['open', 'pending'].includes(String(t.status || ''));
+
+                    const statusBadge = t.status === 'open'
+                        ? '<span class="badge badge-primary px-2 py-1">Açık (Muhasebe Bekleniyor)</span>'
+                        : '<span class="badge badge-secondary px-2 py-1">Beklemede (Ana İşin Kapanması Bekleniyor)</span>';
+
+                    const categoryBadge = d.expense_category
+                        ? `<span class="badge badge-warning text-dark border mr-2">${escHtml(d.expense_category)}</span>`
+                        : '';
+
+                    const noteHtml = d.lawyer_expense_note
+                        ? `<div class="small text-dark mt-1"><strong>Not:</strong> ${escHtml(d.lawyer_expense_note)}</div>`
+                        : (t.description ? `<div class="small text-muted mt-1">${escHtml(t.description)}</div>` : '');
+
+                    const docs = Array.isArray(t.task_documents) ? t.task_documents : [];
+                    const docLinksHtml = docs.length
+                        ? `<div class="mt-2 d-flex flex-wrap" style="gap:6px;">${docs.map(doc => `
+                            <a href="${escHtml(doc.document_url)}" target="_blank" rel="noopener" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:12px;">
+                                <i class="fas fa-paperclip mr-1"></i>${escHtml(doc.document_name || 'Dayanak Belge')}
+                            </a>`).join('')}</div>`
+                        : '';
+
+                    const createdDate = t.created_at ? new Date(t.created_at).toLocaleDateString('tr-TR') : '-';
+
+                    let actionHtml = '';
+                    if (isSuitEditTriggered) {
+                        if (canDelete) {
+                            actionHtml = `
+                                <button type="button" class="btn btn-sm btn-outline-danger btn-delete-suit-accrual-task" data-task-id="${escHtml(t.id)}" title="Muhasebe henüz işlem yapmadığı için bu tahakkuk işini geri alıp silebilirsiniz.">
+                                    <i class="fas fa-trash-alt mr-1"></i> Talebi Sil
+                                </button>`;
+                        } else {
+                            actionHtml = `<span class="badge badge-light border text-muted p-2" title="Muhasebe tarafından taslak kaydedildiği veya tahakkuk oluşturulduğu için silinemez."><i class="fas fa-lock mr-1"></i>İşlemde (Silinemez)</span>`;
+                        }
+                    }
+
+                    return `
+                        <div class="card shadow-sm border mb-2">
+                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 10px;">
+                                <div style="min-width: 240px; flex: 1;">
+                                    <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                                        <strong class="text-dark">#${escHtml(t.id)}</strong>
+                                        ${categoryBadge}
+                                        <span class="font-weight-bold text-primary">${escHtml(t.title || 'Tahakkuk Oluşturma')}</span>
+                                        ${statusBadge}
+                                        <small class="text-muted ml-1"><i class="far fa-calendar-alt mr-1"></i>${escHtml(createdDate)}</small>
+                                    </div>
+                                    ${noteHtml}
+                                    ${docLinksHtml}
+                                </div>
+                                <div>${actionHtml}</div>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+
+            // 5. Oluşmuş gerçek tahakkukları SALT-OKUNUR kartlar halinde çiz (İş Düzenle ekranıyla aynı stil, Düzenle butonu YOK)
+            if (accruals.length === 0) {
+                accrualsBox.innerHTML = `<div class="text-center p-3 text-muted border rounded bg-light small"><i class="fas fa-receipt mr-2"></i>Bu dava dosyasına ait oluşmuş tahakkuk kaydı bulunamadı.</div>`;
+            } else {
+                accrualsBox.innerHTML = `
+                    <div class="row w-100 m-0">
+                        ${accruals.map(a => {
+                            const amountStr = formatAccrualMoney(a.total_amount);
+                            let statusColor = '#f39c12';
+                            let statusText = 'Ödenmedi';
+                            if (a.status === 'paid') { statusColor = '#27ae60'; statusText = 'Ödendi'; }
+                            else if (a.status === 'partially_paid') { statusColor = '#e67e22'; statusText = 'Kısmen Ödendi'; }
+                            else if (a.status === 'cancelled') { statusColor = '#95a5a6'; statusText = 'İptal'; }
+
+                            const linkedTask = taskMap.get(String(a.task_id || ''));
+                            const linkedTaskDetails = parseJsonSafe(linkedTask?.details);
+                            const relatedTitle = linkedTaskDetails.expense_category
+                                || (linkedTask?.title ? String(linkedTask.title).replace(/^Tahakkuk Oluşturma:\s*/i, '') : null)
+                                || a.accrual_type
+                                || 'Dava Tahakkuku';
+
+                            const partyName = personNames.get(String(a.tp_invoice_party_id || ''))
+                                || personNames.get(String(a.service_invoice_party_id || ''))
+                                || clientName
+                                || '-';
+                            const createdStr = a.created_at ? new Date(a.created_at).toLocaleDateString('tr-TR') : '-';
+                            const invNo = a.evreka_invoice_no || a.tpe_invoice_no || null;
+
+                            const itemsList = Array.isArray(a.accrual_items) && a.accrual_items.length
+                                ? `<div class="small text-muted mt-2 pt-2 border-top">
+                                    ${a.accrual_items.map(it => `<span class="mr-3"><i class="fas fa-angle-right mr-1"></i>${escHtml(it.item_name)} (${escHtml(formatAccrualMoney({ amount: it.total_amount, currency: it.currency }))})</span>`).join('')}
+                                   </div>`
+                                : '';
+
+                            const noteLine = a.description
+                                ? `<div class="small text-secondary mt-1" style="white-space: pre-line;">${escHtml(a.description)}</div>`
+                                : '';
+
+                            return `
+                                <div class="col-12 mb-2 px-0">
+                                    <div class="card shadow-sm border-light w-100">
+                                        <div class="card-body py-3 px-3">
+                                            <div class="d-flex justify-content-between align-items-start flex-wrap" style="gap: 10px;">
+                                                <div>
+                                                    <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                                        <span class="badge badge-dark">#${escHtml(a.id)}</span>
+                                                        <strong class="text-primary">${escHtml(relatedTitle)}</strong>
+                                                        <span class="badge badge-light border text-secondary">${escHtml(a.accrual_type || 'Hizmet')}</span>
+                                                        ${invNo ? `<span class="badge badge-info"><i class="fas fa-file-invoice mr-1"></i>Fatura: ${escHtml(invNo)}</span>` : ''}
+                                                    </div>
+                                                    <div class="small text-muted mt-1">
+                                                        <i class="fas fa-user-tie mr-1"></i>Müvekkil/Cari: <strong>${escHtml(partyName)}</strong>
+                                                        <span class="mx-2">·</span>
+                                                        <i class="far fa-calendar-alt mr-1"></i>${escHtml(createdStr)}
+                                                        ${a.task_id ? `<span class="mx-2">·</span>Bağlı İş: <strong>#${escHtml(a.task_id)}</strong>` : ''}
+                                                    </div>
+                                                    ${noteLine}
+                                                    ${itemsList}
+                                                </div>
+                                                <div class="text-right">
+                                                    <h5 class="mb-1 font-weight-bold text-dark">${escHtml(amountStr)}</h5>
+                                                    <span class="badge badge-pill text-white px-3 py-1" style="background-color: ${statusColor}; font-size: 0.8rem;">${statusText}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>`;
+                        }).join('')}
+                    </div>`;
+            }
+        } catch (err) {
+            console.error('[Suit Financials] Yükleme hatası:', err);
+            tasksBox.innerHTML = `<div class="alert alert-danger small mb-0">Tahakkuk verileri yüklenemedi: ${escHtml(err?.message || String(err))}</div>`;
+            accrualsBox.innerHTML = '';
+        }
+    }
+
+    async function handleCreateSuitExpenseTask() {
+        const submitBtn = $('btnSubmitSuitExpenseTrigger');
+        const category = clean($('suitExpenseTypeSelect')?.value);
+        const note = clean($('suitExpenseNoteInput')?.value);
+        const file = $('suitExpenseDocInput')?.files?.[0] || null;
+
+        if (!category) {
+            showFinancialNotice('Lütfen bir masraf / işlem türü seçin.', 'error');
+            return;
+        }
+
+        // Aktif birincil müvekkili çöz
+        let activeOwnerId = clientId || originalSuit?.client_id || null;
+        let activeOwnerName = clientName || personNames.get(String(activeOwnerId || '')) || '-';
+        try {
+            if (window.ipgateSuitClients) {
+                const sel = window.ipgateSuitClients.getSelection();
+                if (sel?.primary?.person_id) {
+                    activeOwnerId = String(sel.primary.person_id);
+                    activeOwnerName = sel.name || personNames.get(activeOwnerId) || activeOwnerName;
+                }
+            }
+        } catch (_) {}
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Oluşturuluyor...';
+        }
+
+        let uploadedStoragePath = null;
+
+        try {
+            // 1. 53 (Tahakkuk) atama sorumlusunu çöz
+            let assignedUid = null;
+            let assignedEmail = 'Atanmamış';
+            const { data: rule53 } = await supabase
+                .from('task_assignments')
+                .select('assignee_ids')
+                .eq('id', '53')
+                .maybeSingle();
+
+            if (rule53?.assignee_ids?.length > 0) {
+                assignedUid = String(rule53.assignee_ids[0]);
+                const { data: u53 } = await supabase
+                    .from('users')
+                    .select('id, email, disabled')
+                    .eq('id', assignedUid)
+                    .maybeSingle();
+                if (u53 && !u53.disabled) {
+                    assignedEmail = u53.email || 'Atanmamış';
+                }
+            }
+
+            const session = await authService.getCurrentSession();
+            const callerEmail = session?.user?.email || null;
+
+            const currentFileNo = clean($('suitCaseNo')?.value) || originalSuit?.file_no || '-';
+            const currentSuitTitle = clean($('ipgateSuitTitle')?.value) || originalSuit?.title || originalSuit?.court_name || 'Dava Dosyası';
+            const taskTitle = `Tahakkuk Oluşturma: ${category} - ${currentFileNo !== '-' ? currentFileNo : currentSuitTitle}`;
+            const taskDesc = note
+                ? `[${category}] ${note}`
+                : `"${currentSuitTitle}" (${currentFileNo}) dava dosyası için "${category}" tahakkuk talebi.`;
+
+            // 2. Açık (open) statüde 53 - Tahakkuk Oluşturma görevini oluştur
+            const createRes = await taskService.createTask({
+                task_type_id: '53',
+                title: taskTitle,
+                description: taskDesc,
+                priority: 'high',
+                status: 'open',
+                assigned_to: assignedUid,
+                ip_record_id: String(suitId),
+                task_owner_id: activeOwnerId ? String(activeOwnerId) : null,
+                details: {
+                    source: 'suit_edit_manual_accrual',
+                    suit_id: String(suitId),
+                    expense_category: category,
+                    lawyer_expense_note: note || null,
+                    assigned_to_email: assignedEmail,
+                    iprecord_application_no: currentFileNo,
+                    iprecord_title: currentSuitTitle,
+                    iprecord_applicant_name: activeOwnerName || '-',
+                    triggered_by_email: callerEmail
+                },
+                history: [
+                    {
+                        action: `Dava Portföy Kaydı Düzenle ekranından "${category}" için açık tahakkuk işi tetiklendi.`,
+                        timestamp: new Date().toISOString(),
+                        userEmail: callerEmail
+                    }
+                ]
+            });
+
+            if (!createRes?.success) {
+                throw new Error(createRes?.error?.message || createRes?.error || 'Tahakkuk işi oluşturulamadı.');
+            }
+
+            const newTaskId = String(createRes.data?.id || createRes.id);
+
+            // 3. Varsa dayanak belgeyi (tensip / ara karar / dekont) yükle ve göreve bağla
+            if (file) {
+                const docId = crypto.randomUUID();
+                const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+                uploadedStoragePath = `tasks/${newTaskId}/${Date.now()}_${docId}_${safeName}`;
+
+                const upRes = await storageService.uploadFile('documents', uploadedStoragePath, file);
+                if (!upRes?.success) {
+                    throw new Error('Görev açıldı ancak dayanak belge yüklenemedi: ' + (upRes?.error || 'Bilinmeyen hata'));
+                }
+
+                const { error: docErr } = await supabase.from('task_documents').insert([{
+                    id: docId,
+                    task_id: newTaskId,
+                    document_name: file.name,
+                    document_url: upRes.url,
+                    document_type: 'supporting_expense_doc'
+                }]);
+                if (docErr) throw docErr;
+
+                // Görevin JSON details.documents alanına da yansıt ki tüm eski/yeni modallar belgeyi hemen görsün
+                const { data: latestTask } = await supabase.from('tasks').select('details').eq('id', newTaskId).maybeSingle();
+                const latestDetails = parseJsonSafe(latestTask?.details);
+                latestDetails.documents = [
+                    ...(Array.isArray(latestDetails.documents) ? latestDetails.documents : []),
+                    { id: docId, name: file.name, url: upRes.url, storagePath: uploadedStoragePath, type: 'supporting_expense_doc' }
+                ];
+                await supabase.from('tasks').update({ details: latestDetails }).eq('id', newTaskId);
+            }
+
+            // Formu temizle & kapat, listeyi yenile
+            if ($('suitExpenseNoteInput')) $('suitExpenseNoteInput').value = '';
+            if ($('suitExpenseDocInput')) $('suitExpenseDocInput').value = '';
+            if ($('suitExpenseTriggerFormBox')) $('suitExpenseTriggerFormBox').style.display = 'none';
+
+            showFinancialNotice(`#${newTaskId} numaralı "${category}" tahakkuk oluşturma işi Açık statüde oluşturuldu.`, 'success');
+            await loadAndRenderSuitFinancials();
+        } catch (err) {
+            console.error('[Suit Financials] Tahakkuk işi oluşturma hatası:', err);
+            showFinancialNotice('Hata: ' + (err?.message || String(err)), 'error');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-paper-plane mr-1"></i> Tahakkuk İşi Oluştur (Açık)';
+            }
+        }
+    }
+
+    async function handleDeleteSuitExpenseTask(taskId, btnEl) {
+        if (!confirm(`#${taskId} numaralı açık tahakkuk talebini geri alıp silmek istediğinize emin misiniz?
+(Bu işlem muhasebe ekranındaki açık tahakkuk görevini de silecektir.)`)) {
+            return;
+        }
+
+        if (btnEl) btnEl.disabled = true;
+
+        try {
+            // Silmeden hemen önce veritabanından canlı kontrol: Muhasebe bu sırada tahakkuk veya taslak girmiş mi?
+            const [{ data: freshTask, error: tErr }, { data: linkedAccs, error: aErr }] = await Promise.all([
+                supabase.from('tasks').select('id, status, task_type_id, details').eq('id', String(taskId)).maybeSingle(),
+                supabase.from('accruals').select('id').eq('task_id', String(taskId)).limit(1)
+            ]);
+
+            if (tErr) throw tErr;
+            if (aErr) throw aErr;
+
+            if (!freshTask) {
+                showFinancialNotice('Bu tahakkuk işi zaten silinmiş.', 'info');
+                await loadAndRenderSuitFinancials();
+                return;
+            }
+
+            const d = parseJsonSafe(freshTask.details);
+            if (d.source !== 'suit_edit_manual_accrual') {
+                throw new Error('Yalnızca Dava Portföy Kaydı Düzenle ekranından tetiklenen masraf/tahakkuk talepleri buradan silinebilir.');
+            }
+            if (freshTask.status === 'completed' || (linkedAccs && linkedAccs.length > 0) || d.target_accrual_id || d.draft_accrual) {
+                throw new Error('Muhasebe tarafından bu işe tahakkuk veya taslak veri girildiği için talep artık silinemez.');
+            }
+
+            // Varsa Storage'daki dayanak belgelerini topla
+            const { data: taskDocs } = await supabase
+                .from('task_documents')
+                .select('document_url')
+                .eq('task_id', String(taskId));
+
+            const pathsToRemove = (taskDocs || [])
+                .map(doc => getStoragePathFromUrl(doc.document_url))
+                .filter(Boolean);
+
+            if (pathsToRemove.length > 0) {
+                const { error: stErr } = await supabase.storage.from('documents').remove(pathsToRemove);
+                if (stErr) console.warn('Dayanak belge storage silme uyarısı:', stErr);
+            }
+
+            const { error: delErr } = await supabase.from('tasks').delete().eq('id', String(taskId));
+            if (delErr) throw delErr;
+
+            showFinancialNotice(`#${taskId} numaralı tahakkuk talebi ve açık tahakkuk görevi silindi.`, 'success');
+            await loadAndRenderSuitFinancials();
+        } catch (err) {
+            console.error('[Suit Financials] Tahakkuk işi silme hatası:', err);
+            showFinancialNotice('Silinemedi: ' + (err?.message || String(err)), 'error');
+            await loadAndRenderSuitFinancials();
+        } finally {
+            if (btnEl && document.body.contains(btnEl)) btnEl.disabled = false;
+        }
+    }
+
 
     // Sadece düzenleme modunda veri kaybını engelleyen kontrollü kayıt.
     async function save() {

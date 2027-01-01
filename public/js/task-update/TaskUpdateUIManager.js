@@ -456,7 +456,7 @@ export class TaskUpdateUIManager {
             : (isParentDocument && d.type === 'epats_document'
                 ? '<span class="badge badge-secondary ml-2">Ana Görev · EPATS</span>'
                 : (isEpats
-                ? (this.currentTaskType === '49'
+                ? (['49', '54'].includes(String(this.currentTaskType))
                     ? '<span class="badge badge-success ml-2">Mahkemeye Sunulan PDF</span>'
                     : '<span class="badge badge-info ml-2">EPATS</span>')
                 : (isPetition

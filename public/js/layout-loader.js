@@ -291,6 +291,10 @@ async function setupMenuBadges(supabase, userId) {
       } else if (badgeEl) {
         badgeEl.classList.remove('bg-danger', 'text-white');
       }
+
+      // 4. İzin Yönetimi Onay Bekleyenler Rozeti (Yalnızca Superadmin Onaycılar İçin Kırmızı Badge)
+      await refreshLeaveMenuBadge(supabase, userProfile?.role || null);
+      window.refreshLeaveMenuBadge = () => refreshLeaveMenuBadge(supabase, userProfile?.role || null);
     }
     // ----------------------------------------------------------------
 
@@ -328,6 +332,48 @@ async function setupMenuBadges(supabase, userId) {
   } catch (e) {
     // badge sorguları RLS yüzünden patlarsa sessiz geç
     console.warn("Badge güncellenirken bir sorun oluştu:", e);
+  }
+}
+
+export async function refreshLeaveMenuBadge(supabaseClient, userRole = null) {
+  const badgeEl = document.getElementById('badge-leave-management');
+  if (!supabaseClient || userRole !== 'superadmin') {
+    updateBadgeUI('leave-management', 0);
+    if (badgeEl) {
+      badgeEl.classList.remove('bg-danger', 'text-white');
+      badgeEl.style.display = 'none';
+    }
+    return 0;
+  }
+
+  try {
+    const { count, error } = await supabaseClient
+      .from('leave_requests')
+      .select('*', { count: 'exact', head: true })
+      .eq('status', 'pending');
+
+    if (error) throw error;
+
+    const pendingLeaves = count || 0;
+    updateBadgeUI('leave-management', pendingLeaves);
+
+    if (badgeEl) {
+      if (pendingLeaves > 0) {
+        badgeEl.classList.add('bg-danger', 'text-white');
+        badgeEl.style.backgroundColor = '#ef4444';
+        badgeEl.style.color = '#ffffff';
+        badgeEl.style.padding = '3px 6px';
+        badgeEl.style.borderRadius = '10px';
+        badgeEl.style.display = 'inline-block';
+      } else {
+        badgeEl.classList.remove('bg-danger', 'text-white');
+        badgeEl.style.display = 'none';
+      }
+    }
+    return pendingLeaves;
+  } catch (err) {
+    console.warn('İzin yönetimi menü rozeti güncellenemedi:', err);
+    return 0;
   }
 }
 

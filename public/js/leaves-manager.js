@@ -604,6 +604,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderTeamLeaves();
             renderStaffBalanceDashboard();
             await refreshSelectedTeamBalanceSummary();
+            if (typeof window.refreshLeaveMenuBadge === 'function') {
+                await window.refreshLeaveMenuBadge();
+            }
         } catch (error) {
             console.error('Ekip izinleri yükleme hatası:', error);
             const tbody = document.getElementById('teamLeavesTableBody');

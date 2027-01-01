@@ -53,7 +53,7 @@ export class AccrualFormManager {
                         <option value="recursive">Tekrarlayan Tahakkuk (Seçilen periyotlarda otomatik oluşturulur)</option>
                     </select>
                 </div>
-                <div class="col-md-6 form-group ${p}recursive-field" style="display: none;">
+                <div class="col-md-4 form-group ${p}recursive-field" style="display: none;">
                     <label class="font-weight-bold text-primary small">Tekrarlama Dönemi / Periyot <span class="text-danger">*</span></label>
                     <select class="custom-select w-100 shadow-sm" id="${p}Period" style="height: 45px; font-size: 14px; cursor: pointer;">
                         <option value="monthly">Aylık</option>
@@ -62,9 +62,14 @@ export class AccrualFormManager {
                         <option value="annually">Yıllık</option>
                     </select>
                 </div>
-                <div class="col-md-6 form-group ${p}recursive-field" style="display: none;">
-                    <label class="font-weight-bold text-primary small">İlk Başlama Tarihi <span class="text-danger">*</span></label>
+                <div class="col-md-4 form-group ${p}recursive-field" style="display: none;">
+                    <label class="font-weight-bold text-primary small" id="${p}StartDateLabel">İlk Başlama Tarihi <span class="text-danger">*</span></label>
                     <input type="date" class="form-control w-100 shadow-sm" id="${p}StartDate" style="height: 45px; font-size: 14px;">
+                </div>
+                <div class="col-md-4 form-group ${p}recursive-next-field" style="display: none;">
+                    <label class="font-weight-bold text-success small">Sonraki Düzenlenme Tarihi <span class="text-danger">*</span></label>
+                    <input type="date" class="form-control w-100 shadow-sm border-success" id="${p}NextTriggerDate" style="height: 45px; font-size: 14px; font-weight: 600;">
+                    <small class="text-muted d-block mt-1">Bundan sonraki tüm periyotlar bu tarihten itibaren hesaplanır.</small>
                 </div>
             </div>
         ` : '';
@@ -291,6 +296,10 @@ export class AccrualFormManager {
                     const isRec = e.target.value === 'recursive';
                     recursiveFields.forEach(el => el.style.display = isRec ? 'block' : 'none');
                     
+                    const nextFieldWrap = document.querySelector(`.${p}recursive-next-field`);
+                    if (nextFieldWrap) {
+                        nextFieldWrap.style.display = (isRec && this._editingRecursiveMode) ? 'block' : 'none';
+                    }
                     const startDateInput = document.getElementById(`${p}StartDate`);
                     if (isRec && startDateInput && !startDateInput.value) {
                         startDateInput.value = new Date().toISOString().split('T')[0];
@@ -998,7 +1007,13 @@ export class AccrualFormManager {
         });
         
         // 🔥 YENİ: Tekrarlayan ayarlarını sıfırla
+        this._editingRecursiveMode = false;
         if (this.isFreestyle && document.getElementById(`${p}Structure`)) {
+            const startInput = document.getElementById(`${p}StartDate`);
+            const nextInput = document.getElementById(`${p}NextTriggerDate`);
+            if (startInput) { startInput.value = ''; startInput.disabled = false; }
+            if (nextInput) { nextInput.value = ''; }
+            document.getElementById(`${p}Structure`).disabled = false;
             document.getElementById(`${p}Structure`).value = 'single';
             document.getElementById(`${p}Structure`).dispatchEvent(new Event('change'));
         }
@@ -1067,10 +1082,17 @@ export class AccrualFormManager {
         this.originalRemainingAmount = data.remainingAmount || null;
 
         if (this.isFreestyle && document.getElementById(`${p}Structure`)) {
+            this._editingRecursiveMode = Boolean(data.isEditingRecursive || data.nextTriggerDate);
             document.getElementById(`${p}Structure`).value = data.structure || 'single';
             document.getElementById(`${p}Structure`).dispatchEvent(new Event('change'));
             if (data.period) document.getElementById(`${p}Period`).value = data.period;
-            if (data.startDate) document.getElementById(`${p}StartDate`).value = data.startDate;
+            if (data.startDate) document.getElementById(`${p}StartDate`).value = String(data.startDate).slice(0, 10);
+            const nextTriggerEl = document.getElementById(`${p}NextTriggerDate`);
+            if (nextTriggerEl) {
+                nextTriggerEl.value = data.nextTriggerDate
+                    ? String(data.nextTriggerDate).slice(0, 10)
+                    : (data.startDate ? String(data.startDate).slice(0, 10) : '');
+            }
         }
 
         document.getElementById(`${p}AccrualType`).value = data.type || data.accrualType || (this.isFreestyle ? 'Masraf' : 'Hizmet');
@@ -1209,6 +1231,7 @@ export class AccrualFormManager {
         const structure = document.getElementById(`${p}Structure`)?.value || 'single';
         const period = document.getElementById(`${p}Period`)?.value || null;
         const startDate = document.getElementById(`${p}StartDate`)?.value || null;
+        const nextTriggerDate = document.getElementById(`${p}NextTriggerDate`)?.value || null;
 
         if (this.isFreestyle) {
             subjectText = document.getElementById(`${p}Subject`)?.value.trim() || '';
@@ -1359,6 +1382,7 @@ export class AccrualFormManager {
                 structure: structure,    
                 period: period,          
                 startDate: startDate,    
+                nextTriggerDate: nextTriggerDate,
 
                 type: accrualType, 
                 accrualType: accrualType, 
@@ -1414,7 +1438,7 @@ export class AccrualFormManager {
         // Fatura kesildikten veya ödendikten sonra da güncellenebilecek alanlar listede YOKTUR:
         // ForeignPaymentPartySearch, TpeInvoiceNo, EvrekaInvoiceNo, AccrualDescription ve ForeignInvoiceFile açık kalır.
         const elementsToToggle = [
-            `${p}Structure`, `${p}Period`, `${p}StartDate`, 
+            `${p}Structure`, `${p}Period`, `${p}StartDate`, `${p}NextTriggerDate`, 
             `${p}Department`,
             `${p}AccrualType`, `${p}IsForeignTransaction`, `${p}NotInvoiceable`, `${p}Subject`, `${p}InvoiceDescription`,
             `${p}SingleItemInvoice`, `${p}SingleItemInvoiceAmount`, `${p}SingleItemInvoiceCurrency`,

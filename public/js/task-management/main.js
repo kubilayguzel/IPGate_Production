@@ -1033,19 +1033,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 
                 const parentId = task.related_task_id || task.relatedTaskId || detailsObj.parent_task_id || detailsObj.relatedTaskId;
+                const docLookupTaskId = parentId ? String(parentId) : String(taskId);
                 
                 this.completeTaskFormManager.showEpatsDoc(null);
 
-                if (parentId) {
+                if (docLookupTaskId) {
                     try {
-                        const { data: pTask } = await supabase.from('tasks').select('details').eq('id', String(parentId)).single();
+                        const { data: pTask } = await supabase.from('tasks').select('details').eq('id', docLookupTaskId).single();
                         
                         let epatsDoc = null;
                         
                         if (pTask && pTask.details) {
                             let pDetails = typeof pTask.details === 'string' ? JSON.parse(pTask.details) : pTask.details;
                             if (pDetails.documents && Array.isArray(pDetails.documents)) {
-                                epatsDoc = pDetails.documents.find(d => d.type === 'epats_document' || d.type === 'court_filed_pdf');
+                                epatsDoc = pDetails.documents.find(d => ['epats_document', 'court_filed_pdf', 'supporting_expense_doc'].includes(d.type));
                             }
                         }
 
@@ -1053,11 +1054,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                             const { data: docData } = await supabase
                                 .from('task_documents')
                                 .select('document_name, document_url, document_type')
-                                .eq('task_id', String(parentId))
+                                .eq('task_id', docLookupTaskId)
                                 .order('uploaded_at', { ascending: false });
 
                             if (docData && docData.length > 0) {
-                                const targetDoc = docData.find(d => d.document_type === 'epats_document' || d.document_type === 'court_filed_pdf')
+                                const targetDoc = docData.find(d => ['epats_document', 'court_filed_pdf', 'supporting_expense_doc'].includes(d.document_type))
                                     || docData.find(d => !['petition', 'petition_previous'].includes(d.document_type))
                                     || docData[0];
                                 epatsDoc = { name: targetDoc.document_name, url: targetDoc.document_url, type: targetDoc.document_type || 'epats_document' };
@@ -1120,6 +1121,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 } else {
                     autoFillTaskOwner();
+                    if (detailsObj.expense_category || detailsObj.lawyer_expense_note) {
+                        const descEl = document.getElementById('compAccrualDescription');
+                        if (descEl && !descEl.value) {
+                            descEl.value = [
+                                detailsObj.expense_category ? `Masraf Türü: ${detailsObj.expense_category}` : null,
+                                detailsObj.lawyer_expense_note ? `Avukat Notu: ${detailsObj.lawyer_expense_note}` : null
+                            ].filter(Boolean).join('\n');
+                        }
+                    }
                 }
             }
 

@@ -1277,29 +1277,57 @@ export class AccrualDataManager {
 
     async updateRecursiveAccrual(id, accrualData) {
         try {
+            const updatePayload = {
+                person_id: accrualData.personId,
+                type: accrualData.type,
+                department: accrualData.department, 
+                amount: accrualData.amount,
+                currency: accrualData.currency,
+                period: accrualData.period,
+                start_date: accrualData.startDate,
+                description: accrualData.description,
+                items: accrualData.items,
+                single_item_invoice: accrualData.singleItemInvoice === true,
+                single_item_invoice_amount: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceAmount : null,
+                single_item_invoice_currency: accrualData.singleItemInvoiceCurrency || 'TRY',
+                single_item_invoice_try_amount: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceTryAmount : null,
+                single_item_invoice_rates: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceRates : null,
+                single_item_invoice_rate_date: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceRateDate : null,
+                updated_at: new Date().toISOString()
+            };
+
+            if (accrualData.nextTriggerDate) {
+                updatePayload.next_trigger_date = accrualData.nextTriggerDate;
+            }
+
             const { data, error } = await supabase
                 .from('accruals_recursive')
-                .update({
-                    person_id: accrualData.personId,
-                    type: accrualData.type,
-                    department: accrualData.department, 
-                    amount: accrualData.amount,
-                    currency: accrualData.currency,
-                    period: accrualData.period,
-                    start_date: accrualData.startDate,
-                    description: accrualData.description,
-                    items: accrualData.items,
-                    single_item_invoice: accrualData.singleItemInvoice === true,
-                    single_item_invoice_amount: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceAmount : null,
-                    single_item_invoice_currency: accrualData.singleItemInvoiceCurrency || 'TRY',
-                    single_item_invoice_try_amount: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceTryAmount : null,
-                    single_item_invoice_rates: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceRates : null,
-                    single_item_invoice_rate_date: accrualData.singleItemInvoice ? accrualData.singleItemInvoiceRateDate : null
-                })
+                .update(updatePayload)
                 .eq('id', id)
                 .select();
             if (error) throw error;
             return { success: true, data: data[0] };
         } catch (error) { throw new Error(error.message); }
+    }
+
+    async updateRecursiveSchedule(id, { nextTriggerDate, period = undefined }) {
+        try {
+            if (!nextTriggerDate) throw new Error('Sonraki düzenlenme tarihi boş olamaz.');
+            const payload = {
+                next_trigger_date: nextTriggerDate,
+                updated_at: new Date().toISOString()
+            };
+            if (period) payload.period = period;
+
+            const { data, error } = await supabase
+                .from('accruals_recursive')
+                .update(payload)
+                .eq('id', id)
+                .select();
+            if (error) throw error;
+            return { success: true, data: data?.[0] || null };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
     }
 }
